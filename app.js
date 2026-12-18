@@ -399,6 +399,26 @@ function promptPhone(g, refresh) {
   $('mOk').onclick = function () { var p = $('npPhone').value.trim(); if (!p) return; closeModal(); doAction({ op: 'update_phone', key: g.profile.key, phone: p }, g.version, t('updatedPhone'), refresh); };
 }
 
+/* ---------- partial list/KPI/drawer patch from post-write verified response ---------- */
+function patchListState(r) {
+  if (!r || (!r.row && !r.kpi)) return false;
+  var patched = false;
+  if (S.list && Array.isArray(S.list.drivers) && r.row && r.row.key) {
+    var idx = -1;
+    for (var i = 0; i < S.list.drivers.length; i++) {
+      if (S.list.drivers[i].key === r.row.key) { idx = i; break; }
+    }
+    if (idx >= 0) S.list.drivers[idx] = r.row;
+    else S.list.drivers.push(r.row);
+    patched = true;
+  }
+  if (S.list && r.kpi) { S.list.kpi = r.kpi; patched = true; }
+  if (r.driver && r.driver.ok && S.drawer && S.drawer.profile && r.driver.profile && S.drawer.profile.key === r.driver.profile.key) {
+    S.drawer = r.driver;
+  }
+  return patched;
+}
+
 /* ---------- actions with version conflict ---------- */
 function doAction(body, version, okMsg, after) {
   if (version) body.expectedVersion = version;
@@ -410,13 +430,20 @@ function doAction(body, version, okMsg, after) {
     if (r.verified === false) { toast(t('writeVerifyFailed'), 'err'); return r; }
     toast(okMsg || t('saved'), 'ok');
     S.logs = null;
+    if (patchListState(r)) {
+      route(true);
+      if (after) after(r);
+      return r;
+    }
     return loadList(true).then(function () { route(true); if (after) after(r); return r; });
   });
 }
 function afterAction(r) {
   if (r._status === 409 || r.code === 'conflict') { conflictModal(); return r; }
   if (!r.ok) { toast(t('saveFailed') + ' (' + (r.code || '') + ')', 'err'); return r; }
-  toast(t('saved'), 'ok'); S.logs = null; return loadList(true).then(function () { route(true); });
+  toast(t('saved'), 'ok'); S.logs = null;
+  if (patchListState(r)) { route(true); return Promise.resolve(r); }
+  return loadList(true).then(function () { route(true); });
 }
 function conflictModal(key) {
   openModal('<h2>' + esc(t('conflictTitle')) + '</h2><div class="note orange">' + esc(t('conflictMsg')) + '</div><div class="rowbtn"><span class="grow"></span><button id="mCancel">' + esc(t('cancel')) + '</button><button class="primary" id="mRefresh">' + esc(t('refreshNow')) + '</button></div>');
@@ -507,7 +534,7 @@ function pageSync() {
       }).join('') + '</tbody></table></div></div>' +
       '<div class="panel"><div class="tool"><h3>' + esc(t('refreshDriver')) + '</h3><div class="search">' + icon('search') + '<input id="sdKey" list="sdList" placeholder="' + esc(t('driverKeyPh')) + '"></div><datalist id="sdList">' + drivers().map(function (d) { return '<option value="' + esc(d.key) + '">' + esc(d.name) + '</option>'; }).join('') + '</datalist><button id="sdBtn">' + esc(t('refreshDriver')) + '</button><span id="sdOut"></span></div></div>';
     $('syncAll').onclick = function () { $('syncAll').disabled = true; api('POST', '/api/admin/action', { op: 'refresh_overview' }).then(function (x) { if (x.ok) toast(t('refreshed'), 'ok'); else toast(t('saveFailed'), 'err'); return loadList(true); }).then(pageSync); };
-    $('sdBtn').onclick = function () { var k = $('sdKey').value.trim(); if (!k) return; api('POST', '/api/admin/action', { op: 'refresh_driver', key: k }).then(function (x) { if (x.ok) { toast(t('refreshed'), 'ok'); $('sdOut').innerHTML = '<span class="pill green">' + esc(x.driver && x.driver.profile ? x.driver.profile.key : k) + ' ✓</span>'; loadList(true); } else toast(t('saveFailed') + ' (' + (x.code || '') + ')', 'err'); }); };
+    $('sdBtn').onclick = function () { var k = $('sdKey').value.trim(); if (!k) return; api('POST', '/api/admin/action', { op: 'refresh_driver', key: k }).then(function (x) { if (x.ok) { toast(t('refreshed'), 'ok'); $('sdOut').innerHTML = '<span class="pill green">' + esc(x.driver && x.driver.profile ? x.driver.profile.key : k) + ' ✓</span>'; if (!patchListState(x)) loadList(true); } else toast(t('saveFailed') + ' (' + (x.code || '') + ')', 'err'); }); };
   });
 }
 
@@ -585,39 +612,48 @@ function saveOverview(g) {
   if (p.driverId && name && name !== (p.name || '')) fields.fullName = name;
   if (email !== (p.emailFull || '')) fields.email = email;
   if (lang !== (p.language || '')) fields.language = lang;
-  var ops = [];
-  if (Object.keys(fields).length) ops.push({ op: 'update_profile', key: p.key, fields: fields });
-  if (st !== p.accountStatus) ops.push({ op: 'set_status', key: p.key, status: st });
-  if (note !== ((g.note && g.note.text) || '')) ops.push({ op: 'save_note', key: p.key, note: note });
-  if (!ops.length) { toast(t('noChanges')); return; }
-  var version = g.version, t0 = performance.now();
+  var hasFields = Object.keys(fields).length > 0;
+  var hasStatus = st !== p.accountStatus;
+  var hasNote = note !== ((g.note && g.note.text) || '');
+  if (!hasFields && !hasStatus && !hasNote) { toast(t('noChanges')); return; }
+  var body = { op: 'update_driver_batch', key: p.key, expectedVersion: g.version };
+  if (hasFields) body.fields = fields;
+  if (hasStatus) body.status = st;
+  if (hasNote) body.note = note;
+  var t0 = performance.now();
   $('saveBtn').disabled = true;
-  (function next(i) {
-    if (i >= ops.length) {
-      S.perf.save = Math.round(performance.now() - t0);
-      toast(t('saved'), 'ok'); S.logs = null;
-      return loadList(true).then(function () { route(true); return openDrawer(p.key, 'overview'); });
+  return api('POST', '/api/admin/action', body).then(function (r) {
+    S.perf.save = Math.round(performance.now() - t0);
+    if (r._status === 409 || r.code === 'conflict') { $('saveBtn').disabled = false; conflictModal(p.key); return; }
+    if (!r.ok || r.verified === false) {
+      toast(t(r.verified === false ? 'writeVerifyFailed' : 'saveFailed') + ' (' + (r.code || r._status) + ')', 'err');
+      $('saveBtn').disabled = false;
+      return;
     }
-    var body = Object.assign({ expectedVersion: version }, ops[i]);
-    return api('POST', '/api/admin/action', body).then(function (r) {
-      if (r._status === 409 || r.code === 'conflict') { conflictModal(p.key); return; }
-      if (!r.ok || r.verified === false) { toast(t(r.verified === false ? 'writeVerifyFailed' : 'saveFailed') + ' (' + (r.code || r._status) + ')', 'err'); $('saveBtn').disabled = false; if (i > 0) { loadList(true); refreshDrawer('overview'); } return; }
-      if (r.driver && r.driver.version) { version = r.driver.version; S.drawer = r.driver; }
-      // verify by re-reading
-      return api('GET', '/api/admin/driver?key=' + encodeURIComponent(r.driver && r.driver.profile ? r.driver.profile.key : p.key)).then(function (chk) {
-        if (!chk.ok) { toast(t('writeVerifyFailed'), 'err'); return; }
-        var ok = true, f = ops[i].fields || {};
-        if (f.fullName !== undefined && chk.profile.name !== f.fullName) ok = false;
-        if (f.email !== undefined && (chk.profile.emailFull || '') !== f.email) ok = false;
-        if (f.language !== undefined && (chk.profile.language || '') !== f.language) ok = false;
-        if (ops[i].op === 'set_status' && chk.profile.accountStatus !== ops[i].status) ok = false;
-        if (ops[i].op === 'save_note' && ((chk.note && chk.note.text) || '') !== ops[i].note) ok = false;
-        if (!ok) { toast(t('writeVerifyFailed'), 'err'); return; }
-        version = chk.version; S.drawer = chk;
-        return next(i + 1);
-      });
-    });
-  })(0);
+    var chk = r.driver;
+    var ok = !!(chk && chk.ok && chk.profile);
+    if (ok) {
+      if (fields.fullName !== undefined && chk.profile.name !== fields.fullName) ok = false;
+      if (fields.email !== undefined && (chk.profile.emailFull || '') !== fields.email) ok = false;
+      if (fields.language !== undefined && (chk.profile.language || '') !== fields.language) ok = false;
+      if (hasStatus && chk.profile.accountStatus !== st) ok = false;
+      if (hasNote && ((chk.note && chk.note.text) || '') !== note) ok = false;
+    }
+    if (!ok) {
+      toast(t('writeVerifyFailed'), 'err');
+      $('saveBtn').disabled = false;
+      return;
+    }
+    toast(t('saved'), 'ok');
+    S.logs = null;
+    S.drawer = chk;
+    if (patchListState(r)) {
+      route(true);
+      renderDrawer();
+    } else {
+      return loadList(true).then(function () { route(true); renderDrawer(); });
+    }
+  });
 }
 var MATCH_ICON = { green: '🟢', yellow: '🟡', red: '🔴', gray: '⚪' };
 var SRC_KEYS = { master: 'srcMaster', ob: 'srcOb', bank: 'srcBank', weekly: 'srcWeekly', payment: 'srcPayment', attendance: 'srcAttendance' };
