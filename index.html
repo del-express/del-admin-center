@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b1b35%27/%3E%3Ctext x=%2732%27 y=%2742%27 font-family=%27Arial%27 font-size=%2724%27 font-style=%27italic%27 font-weight=%27bold%27 fill=%27%23ffffff%27 text-anchor=%27middle%27%3EDEL%3C/text%3E%3C/svg%3E">
+<title>DEL Admin Center · 测试环境</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<section id="loginView" class="login-wrap" hidden>
+  <form id="loginForm" class="login-card" autocomplete="off">
+    <div class="brand login-brand"><span class="logo">DEL</span><b>Admin Center</b></div>
+    <h2 data-i18n="loginTitle">管理员登录</h2>
+    <p class="muted" data-i18n="loginHint">选择或输入管理员名称，再输入共用的测试密码。操作日志会记录是哪位管理员做的修改。</p>
+    <label for="adminName" data-i18n="adminName">管理员名称</label>
+    <input id="adminName" list="adminNames" maxlength="40" required autocomplete="username" placeholder="Caker / Admin1">
+    <datalist id="adminNames"><option value="Caker"></option><option value="Admin1"></option><option value="Admin2"></option></datalist>
+    <label for="pw" data-i18n="password">测试密码</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <div id="loginErr" class="note red" role="alert" hidden></div>
+    <button class="primary block" type="submit" id="loginBtn" data-i18n="login">登录</button>
+    <div class="line"><span class="pill orange" data-i18n="testEnv">测试环境 · 仅虚构数据</span><span class="grow"></span><button class="link" type="button" id="langBtnLogin">English</button></div>
+  </form>
+</section>
+
+<aside id="side" hidden>
+  <div class="brand"><span class="logo">DEL</span><b>Admin Center</b></div>
+  <nav class="side-nav" id="sideNav"></nav>
+  <div style="min-height:24px"></div>
+  <div class="user"><span class="avatar" id="sideAvatar">A</span><div class="grow"><span id="sideAdminName">—</span><small id="sideAdminRole"></small></div><button id="logoutBtn" data-i18n-title="signOut" title="Sign Out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="signout-text" data-i18n="signOut">Sign Out</span></button></div>
+</aside>
+<div id="sideMask" class="side-mask" hidden></div>
+
+<main id="appView" hidden>
+  <header id="head">
+    <button class="plain" id="menuToggle" aria-label="切换菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+    <span class="wide" data-i18n="crumb">FAY 仓库　 / </span><strong id="crumbPage">Dashboard</strong>
+    <span class="grow"></span>
+    <span class="muted small" id="loadedAt"></span>
+    <button class="plain" id="reloadBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 0116-4l2 3m0-6v6h-6M21 14a9 9 0 01-16 4l-2-3m0 6v-6h6"/></svg><span data-i18n="reload">刷新数据</span></button>
+    <span class="pill orange" data-i18n="testShort">测试环境</span>
+    <button class="plain" id="langBtn">English</button>
+  </header>
+  <div class="wrap" id="page"></div>
+</main>
+
+<div id="modal"></div>
+<div id="modalBox"></div>
+<div id="toastBox"></div>
+
+<script src="config.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
