@@ -162,6 +162,7 @@ function initials(n) { n = String(n || '').trim(); if (!n) return '?'; var p = n
 var AVCOLORS = ['blue', 'purple', 'green', 'orange'];
 function avatarHtml(name, key) { var h = 0; String(key || name).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) % 997; }); return '<span class="avatar ' + AVCOLORS[h % 4] + '">' + esc(initials(name)) + '</span>'; }
 function driverCell(d) { return '<div class="line">' + avatarHtml(d.name, d.key) + '<div><b>' + esc(d.name || t('none')) + '</b><small>' + esc(d.driverId || d.applicantId || d.key) + '</small></div></div>'; }
+function phoneCell(d) { var ph = esc((d && d.phone) || t('none')); return d && d.loggedIn ? ph + ' <span class="pill green sm">' + esc(t('loggedInBadge')) + '</span>' : ph; }
 function kpiMatch(d, k) {
   var kpi = S.list && S.list.kpi; if (!k) return true;
   if (k === 'active') return d.accountStatus === 'Active';
@@ -234,7 +235,7 @@ function kpiCards(active) {
 function driverTable(rows, cols) {
   var page = rows.slice(S.pg * S.size, S.pg * S.size + S.size);
   var body = page.map(function (d) {
-    return '<tr class="clickable" data-key="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + esc(d.phone || t('none')) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + profilePill(d) + '</td><td>' + esc(d.onboarding || t('none')) + '</td><td>' + bankPill(d) + '</td><td>' + weeklyPill(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '">' + esc(t('view')) + '</button></td></tr>';
+    return '<tr class="clickable" data-key="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + profilePill(d) + '</td><td>' + esc(d.onboarding || t('none')) + '</td><td>' + bankPill(d) + '</td><td>' + weeklyPill(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '">' + esc(t('view')) + '</button></td></tr>';
   }).join('');
   return '<div class="scroll"><table><thead><tr>' + thSort('name', t('colDriver')) + thSort('phone', t('colPhone')) + thSort('account', t('colAccount')) + thSort('profile', t('colProfile')) + thSort('onboarding', t('colOnboarding')) + thSort('banking', t('colBanking')) + thSort('weekly', t('colWeekly')) + '<th>' + esc(t('colAction')) + '</th></tr></thead><tbody>' + body + '</tbody></table></div>' + (page.length ? '' : '<div class="empty">' + esc(t('noRows')) + '</div>');
 }
@@ -294,7 +295,7 @@ function pageDashboard() {
 function dashCard(page, label, val, ic, color) { return '<button class="card" data-card="' + page + '"><span class="symbol ' + color + '">' + icon(ic) + '</span><span><span class="cl">' + esc(t(label)) + '</span><b>' + (val === '' ? '›' : esc(val)) + '</b></span></button>'; }
 function simpleTable(rows, extra, heads) {
   if (!rows.length) return '<div class="empty">' + esc(t('noRows')) + '</div>';
-  return '<div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th>' + (heads || '') + '<th></th><th></th></tr></thead><tbody>' + rows.map(function (d) { return '<tr class="clickable" data-key="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + esc(d.phone || t('none')) + '</td>' + extra(d) + '</tr>'; }).join('') + '</tbody></table></div>';
+  return '<div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th>' + (heads || '') + '<th></th><th></th></tr></thead><tbody>' + rows.map(function (d) { return '<tr class="clickable" data-key="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td>' + extra(d) + '</tr>'; }).join('') + '</tbody></table></div>';
 }
 
 /* ---------- Profile Matching page ---------- */
@@ -310,11 +311,11 @@ function pageMatching() {
     }).join('') + '</tbody></table></div>' : '<div class="empty">' + esc(t('noReview')) + '</div>') + '</div>' +
     '<div class="panel mb"><div class="tool"><h3 class="grow">' + esc(t('claimPending')) + ' (' + claims.length + ')</h3></div>' +
     (claims.length ? '<div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th><th>' + esc(t('targetId')) + '</th><th>' + esc(t('colAction')) + '</th></tr></thead><tbody>' + claims.map(function (d) {
-      return '<tr><td>' + driverCell(d) + '</td><td>' + esc(d.phone) + '</td><td>' + esc(d.pendingClaimId) + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="profile">' + esc(t('reviewMatch')) + '</button></td></tr>';
+      return '<tr><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td><td>' + esc(d.pendingClaimId) + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="profile">' + esc(t('reviewMatch')) + '</button></td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="empty">' + esc(t('noReview')) + '</div>') + '</div>' +
     '<div class="panel"><div class="tool"><h3 class="grow">' + esc(t('reviewQueue')) + ' (' + queue.length + ')</h3></div>' +
     (queue.length ? '<div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th><th>' + esc(t('colAccount')) + '</th><th>' + esc(t('colProfile')) + '</th><th>' + esc(t('colAction')) + '</th></tr></thead><tbody>' + queue.map(function (d) {
-      return '<tr class="clickable" data-key="' + esc(d.key) + '" data-tab="profile"><td>' + driverCell(d) + '</td><td>' + esc(d.phone) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + profilePill(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="profile">' + esc(t('view')) + '</button></td></tr>';
+      return '<tr class="clickable" data-key="' + esc(d.key) + '" data-tab="profile"><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + profilePill(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="profile">' + esc(t('view')) + '</button></td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="empty">' + esc(t('noReview')) + '</div>') + '</div>';
   $('page').querySelectorAll('[data-resolve]').forEach(function (b) {
     b.onclick = function () {
@@ -554,18 +555,40 @@ function pair(a, b) { return '<div class="pair"><span>' + esc(a) + '</span><b>' 
 
 /* ---------- Drawer ---------- */
 var DTABS = [['overview', 'tabOverview'], ['profile', 'tabProfile'], ['login', 'tabLogin'], ['banking', 'tabBanking'], ['progress', 'tabProgress'], ['payments', 'tabPayments'], ['history', 'tabHistory']];
+function renderDrawerPreview(row) {
+  var idLabel = row.driverId || row.applicantId || row.accountId || row.key;
+  var dot = (row.accountStatus === 'Banned' || row.accountStatus === 'Suspended') ? 'red' : (profileKind(row) === 'matched' && row.accountStatus === 'Active' ? 'green' : 'orange');
+  return '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true">' +
+    '<div class="line">' + avatarHtml(row.name, row.key) + '<div class="grow"><h2>' + esc(row.name || t('none')) + ' <span class="dot ' + dot + '"></span></h2><small>' + esc(idLabel) + '　·　' + esc(row.station || 'FAY') + ' Warehouse</small></div><button class="plain" aria-label="' + esc(t('close')) + '" id="dClose">' + icon('close') + '</button></div>' +
+    '<div class="tabs">' + DTABS.map(function (x) { return '<button class="' + (S.drawerTab === x[0] ? 'current' : '') + '" disabled>' + esc(t(x[1])) + '</button>'; }).join('') + '</div>' +
+    '<div class="spin-bar"><span class="spinner"></span><span>' + esc(t('loadingDetail')) + '</span></div>' +
+    '<div id="dBody"><h3>' + esc(t('accountInfo')) + '</h3>' +
+    '<div class="pair"><span>' + esc(t('phone')) + '</span><b>' + phoneCell(row) + '</b></div>' +
+    '<div class="pair"><span>' + esc(t('colAccount')) + '</span><b>' + acctPill(row.accountStatus) + '</b></div>' +
+    '<div class="pair"><span>' + esc(t('colProfile')) + '</span><b>' + profilePill(row) + '</b></div>' +
+    '<div class="pair"><span>' + esc(t('colOnboarding')) + '</span><b>' + esc(row.onboarding || t('none')) + '</b></div>' +
+    '<div class="pair"><span>' + esc(t('colBanking')) + '</span><b>' + bankPill(row) + '</b></div>' +
+    '<div class="pair"><span>' + esc(t('colWeekly')) + '</span><b>' + weeklyPill(row) + '</b></div>' +
+    (row.email ? '<div class="pair"><span>' + esc(t('email')) + '</span><b>' + esc(row.email) + '</b></div>' : '') +
+    '</div></section></div>';
+}
 function openDrawer(key, tab) {
   var t0 = performance.now();
   S.drawerTab = tab || 'overview';
-  $('modal').innerHTML = '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true"><div class="empty">' + esc(t('loading')) + '</div></section></div>';
+  S.drawerReqId = (S.drawerReqId || 0) + 1;
+  var reqId = S.drawerReqId;
+  var preview = findRow(key);
+  $('modal').innerHTML = preview ? renderDrawerPreview(preview) : '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true"><div class="empty">' + esc(t('loading')) + '</div></section></div>';
   $('dShade').onclick = function (e) { if (e.target === this) closeDrawer(); };
+  if ($('dClose')) $('dClose').onclick = closeDrawer;
   return api('GET', '/api/admin/driver?key=' + encodeURIComponent(key)).then(function (g) {
+    if (S.drawerReqId !== reqId) return;
     S.perf.detail = Math.round(performance.now() - t0);
     if (!g.ok) { closeDrawer(); if (g._status !== 401) toast(t('loadFailed') + ' (' + (g.code || '') + ')', 'err'); return; }
     S.drawer = g; renderDrawer();
   });
 }
-function closeDrawer() { $('modal').innerHTML = ''; S.drawer = null; }
+function closeDrawer() { S.drawerReqId = (S.drawerReqId || 0) + 1; $('modal').innerHTML = ''; S.drawer = null; }
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if ($('modalBox').innerHTML) closeModal(); else if (S.drawer) closeDrawer(); } });
 function statusDot(g) { var p = g.profile; if (p.accountStatus === 'Banned' || p.accountStatus === 'Suspended') return 'red'; var k = profileKind(Object.assign({}, p, findRow(p.key) || {})); if (k === 'matched' && p.accountStatus === 'Active') return 'green'; return 'orange'; }
 function renderDrawer() {
@@ -596,7 +619,7 @@ function dOverview(g) {
   var pmText = t({ matched: 'pfMatched', review: 'pfReview', unclaimed: 'pfUnclaimed', applicant: 'pfApplicant', noProfile: 'pfNoProfile', restricted: 'pfRestricted' }[pm]);
   return '<h3>' + esc(t('accountInfo')) + '</h3><div class="form">' +
     '<label>' + esc(t('fullName')) + '</label><input id="fName" value="' + esc(p.name || '') + '"' + (p.driverId ? '' : ' disabled') + '>' +
-    '<label>' + esc(t('phone')) + '</label><div class="line"><input id="fPhone" value="' + esc(p.phone || '') + '" style="flex:1"><button class="small" id="fPhoneBtn">' + esc(t('changePhone')) + '</button></div>' +
+    '<label>' + esc(t('phone')) + (p.loggedIn ? ' <span class="pill green sm">' + esc(t('loggedInBadge')) + '</span>' : '') + '</label><div class="line"><input id="fPhone" value="' + esc(p.phone || p.masterPhone || '') + '" style="flex:1"><button class="small" id="fPhoneBtn">' + esc(t('changePhone')) + '</button></div>' +
     '<label>' + esc(t('email')) + '</label><input id="fEmail" value="' + esc(p.emailFull || '') + '" placeholder="name@example.test">' +
     '<label>' + esc(t('language')) + '</label><select id="fLang">' + [['', 'langNone'], ['en', 'langEn'], ['es', 'langEs'], ['zh', 'langZh']].map(function (o) { return '<option value="' + o[0] + '"' + ((p.language || '') === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select>' +
     '<label>' + esc(t('accountStatus')) + '</label><select id="fStatus">' + STATUSES.map(function (s) { return '<option' + (s === p.accountStatus ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
@@ -662,10 +685,14 @@ function matchingHtml(g) {
   var order = ['master', 'ob', 'bank', 'weekly', 'payment', 'attendance'];
   var src = (m.sources || []).slice().sort(function (a, b) { return order.indexOf(a.source) - order.indexOf(b.source); });
   var tbl = '<div class="scroll"><table><thead><tr><th>' + esc(t('srcCol')) + '</th><th>' + esc(t('nameCol')) + '</th><th>' + esc(t('phoneCol')) + '</th><th>' + esc(t('matchCol')) + '</th></tr></thead><tbody>' +
-    src.map(function (s) { return '<tr><td>' + esc(t(SRC_KEYS[s.source] || s.label)) + '</td><td>' + esc(s.name || t('none')) + '</td><td>' + esc(s.phone || t('none')) + '</td><td title="' + esc(s.match) + '">' + (MATCH_ICON[s.match] || '⚪') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    src.map(function (s) {
+      var nm = s.error === 'prod_weekly_deferred' ? t('prodWeeklyDeferred') : (s.error === 'prod_pay_pending_adaptation' ? t('prodPayPending') : (s.name || s.note || t('none')));
+      var extra = s.linkedBy === 'database_phone' ? ' <span class="pill green sm">' + esc(t('dbLinked')) + '</span>' : '';
+      return '<tr><td>' + esc(t(SRC_KEYS[s.source] || s.label)) + '</td><td>' + esc(nm) + extra + '</td><td>' + esc(s.phone || t('none')) + '</td><td title="' + esc(s.match) + '">' + (MATCH_ICON[s.match] || '⚪') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
   var shared = (m.sharedPhoneWith || []).length ? '<div class="note orange">' + esc(t('sharedWith')) + ': ' + esc(m.sharedPhoneWith.join(', ')) + '</div>' : '';
   var cands = (m.candidates || []);
-  var cand = '<h3>' + esc(t('candidates')) + '</h3>' + (cands.length ? '<div class="pick-list">' + cands.map(function (c) { return '<button data-cand="' + esc(c.driverId) + '"><span>' + esc(c.name) + ' · ' + esc(c.driverId) + '</span><small>' + esc(c.similarity) + '%</small></button>'; }).join('') + '</div>' : '<small>' + esc(t('noCandidates')) + '</small>');
+  var cand = '<h3>' + esc(t('candidates')) + '</h3>' + (cands.length ? '<div class="pick-list">' + cands.map(function (c) { return '<button data-cand="' + esc(c.driverId) + '"><span>' + esc(c.name) + ' · ' + esc(c.driverId) + '</span><small>' + esc(c.similarity) + '%</small></button>'; }).join('') + '</div>' : (m.skippedMatched ? '<div class="line"><small>' + esc(t('candidatesSkipped')) + '</small><button class="small" data-mact="recheck">' + esc(t('scanCandidates')) + '</button></div>' : '<small>' + esc(t('noCandidates')) + '</small>'));
   var claims = ((g.linkProgress && g.linkProgress.claimRequests) || []);
   var reviews = ((g.linkProgress && g.linkProgress.reviewItems) || []);
   var review = '';
@@ -731,7 +758,7 @@ function bindDrawer(g) {
       if (a === 'phone') promptPhone(g, function () { refreshDrawer('profile'); });
       if (a === 'email') emailModal(g);
       if (a === 'prev') { S.drawerTab = 'history'; renderDrawer(); }
-      if (a === 'recheck') doAction({ op: 'recheck_match', key: key }, null, t('refreshed'), function () { refreshDrawer('profile'); });
+      if (a === 'recheck') doAction({ op: 'recheck_match', key: key }, null, t('refreshed'), function (r) { if (r && r.driver && r.driver.ok) { S.drawer = r.driver; S.drawerTab = 'profile'; renderDrawer(); } else refreshDrawer('profile'); });
     };
   });
 }

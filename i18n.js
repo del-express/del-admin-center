@@ -45,7 +45,8 @@ settingsTitle:'系统设置', signedInAs:'当前管理员', sessionExpires:'登�
 dashTitle:'运营概览', dashTodo:'待处理事项', dashLoginIssues:'登录异常', dashFinance:'银行待审核', goTo:'前往',
 phaseDE:'Phase D/E 下一阶段开放编辑（当前为测试数据只读汇总）', noshowNA:'缺勤记录：测试环境尚未接入该数据源。',
 close:'关闭', yes:'是', no:'否', none:'—', newPhone:'新手机号', unlocked:'已解除验证码限制。', revokedMsg:'已撤销登录会话。', updatedPhone:'手机号已更新，旧会话已撤销。', statusChanged:'账号状态已更新。',
-driverCenterNote:'修改会写入测试表，司机刷新 Driver Center 后即可看到。', version:'版本'
+driverCenterNote:'修改会写入权威数据表，司机刷新 Driver Center 后即可看到。', version:'版本',
+loggedInBadge:'已登录', loadingDetail:'正在加载深度匹配与历史记录…', prodWeeklyDeferred:'待司机端上线后启用', prodPayPending:'生产账款表待适配', scanCandidates:'重新扫描候选', candidatesSkipped:'已按数据库直接关联，已跳过模糊扫描', dbLinked:'数据库自动关联'
 },
 en: {
 loginTitle:'Administrator Sign In', loginHint:'Select or type your administrator name, then enter the shared test password. Activity Logs record which administrator made each change.', adminName:'Administrator name', password:'Test password', login:'Sign In', loggingIn:'Signing in…',
@@ -92,6 +93,7 @@ settingsTitle:'Settings', signedInAs:'Signed in as', sessionExpires:'Session exp
 dashTitle:'Dashboard', dashTodo:'To do', dashLoginIssues:'Login issues', dashFinance:'Banking pending review', goTo:'Go to',
 phaseDE:'Phase D/E: editing opens next phase (read-only summary of test data)', noshowNA:'No-Show: this data source is not connected in the test environment yet.',
 close:'Close', yes:'Yes', no:'No', none:'—', newPhone:'New phone', unlocked:'OTP limit cleared.', revokedMsg:'Login sessions revoked.', updatedPhone:'Phone updated; old sessions revoked.', statusChanged:'Account status updated.',
-driverCenterNote:'Changes are written to the test sheets and appear when the driver refreshes Driver Center.', version:'Version'
+driverCenterNote:'Changes are written to the authoritative sheets and appear when the driver refreshes Driver Center.', version:'Version',
+loggedInBadge:'Logged in', loadingDetail:'Loading matching & history…', prodWeeklyDeferred:'Pending Driver Center launch', prodPayPending:'Production pay sheet pending adaptation', scanCandidates:'Scan candidates', candidatesSkipped:'Linked directly via Database; fuzzy scan skipped', dbLinked:'Linked via Database'
 }
 };

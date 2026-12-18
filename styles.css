@@ -34,3 +34,7 @@ td.wrap-cell,td .wrap-cell{white-space:normal;max-width:320px}
 @media(max-width:950px){aside{z-index:7;box-shadow:0 0 0 100vw #10244333;width:236px}aside.closed{display:none}main{margin:0}.cards{gap:8px}.tool{gap:6px;padding:12px}.line{gap:7px}}
 @media(min-width:951px){.side-mask{display:none!important}}
 @media(max-width:700px){.cards,.cards.four{grid-template-columns:1fr 1fr}.wide{display:none}.wrap{padding:14px}.search{width:100%}.card b{font-size:23px}header{gap:5px;padding:0 12px}.tool select{max-width:46%}.tabs{gap:9px}h1{font-size:21px}.form{grid-template-columns:110px 1fr}.ba{grid-template-columns:1fr}.drawer{padding:18px}}
+.pill.sm{font-size:11px;padding:1px 7px;margin-left:5px;vertical-align:middle}
+.spin-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:9px;background:#eef5ff;color:#1b4d8f;font-size:13px;margin:10px 0 14px}
+.spinner{width:14px;height:14px;border:2px solid #9dc0f5;border-top-color:#1b4d8f;border-radius:50%;animation:dac-spin .7s linear infinite;flex:0 0 auto}
+@keyframes dac-spin{to{transform:rotate(360deg)}}
