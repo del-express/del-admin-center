@@ -690,7 +690,7 @@ function dProgress(g) {
 }
 function dPayments(g) {
   var p = g.payments || { rows: [] };
-  if (!p.connected) return '<div class="note gray">⚪ ' + esc(t('notConnected')) + '</div>';
+  if (!p.connected) return '<div class="note gray">⚪ ' + esc(t(p.reason === 'prod_pay_pending_adaptation' ? 'payPendingAdapt' : 'notConnected')) + '</div>';
   return '<h3>' + esc(t('paymentsTitle')) + '</h3>' + (p.rows.length ? '<div class="scroll"><table><thead><tr><th>' + esc(t('period')) + '</th><th>' + esc(t('published')) + '</th><th>' + esc(t('payStatus')) + '</th><th>' + esc(t('delivered')) + '</th></tr></thead><tbody>' + p.rows.map(function (r) { return '<tr><td>' + esc(r.periodStart) + ' – ' + esc(r.periodEnd) + '</td><td>' + esc(r.published) + '</td><td>' + esc(r.status || t('none')) + '</td><td>' + esc(r.delivered) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty">' + esc(t('noPayments')) + '</div>');
 }
 function historyHtml(h) {
