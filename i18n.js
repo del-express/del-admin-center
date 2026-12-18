@@ -1,6 +1,7 @@
 // DEL Admin Center - 中英文文案
 window.DEL_I18N = {
 zh: {
+loadFullDetail:'加载完整详情 / 刷新', loadingDetail:'正在加载完整详情…', setStatusBtn:'修改状态', instantOverviewNote:'概览来自已加载的司机列表，可直接修改手机号或状态；匹配、登录、银行详情等需点击「加载完整详情」或对应标签。', onbApproved:'已通过 / Approved', onbPending:'待审核 / Pending Review', onbApprovedCard:'已通过 / Approved', onbPendingCard:'待审核 / Pending Review', allRows:'全部',
 loginTitle:'管理员登录', loginHint:'选择或输入管理员名称，再输入共用的测试密码。操作日志会记录是哪位管理员做的修改。', adminName:'管理员名称', password:'测试密码', login:'登录', loggingIn:'登录中…',
 badPassword:'管理员名称或密码不正确。', loginFailed:'登录失败，请稍后再试。', sessionExpired:'登录已过期，请重新登录。', needName:'请输入管理员名称。',
 testEnv:'测试环境 · 仅虚构数据', testShort:'测试环境', crumb:'FAY 仓库　 / ', reload:'刷新数据', signOut:'Sign Out', fullAdmin:'完整权限管理员',
@@ -50,6 +51,7 @@ prodEnv:'生产环境 · 实时数据', prodShort:'PROD', prodLoginHint:'选择�
 loggedInBadge:'已登录', loadingDetail:'正在加载深度匹配与历史记录…', prodWeeklyDeferred:'待司机端上线后启用', prodPayPending:'生产账款表待适配', scanCandidates:'重新扫描候选', candidatesSkipped:'已按数据库直接关联，已跳过模糊扫描', dbLinked:'数据库自动关联'
 },
 en: {
+loadFullDetail:'Load full details / Refresh', loadingDetail:'Loading full details…', setStatusBtn:'Set Status', instantOverviewNote:'Overview comes from the loaded driver list. Phone and status can be changed here; matching, login and banking details load when you open those tabs or click Load full details.', onbApproved:'Approved / 已通过', onbPending:'Pending Review', onbApprovedCard:'Approved', onbPendingCard:'Pending Review', allRows:'All',
 loginTitle:'Administrator Sign In', loginHint:'Select or type your administrator name, then enter the shared test password. Activity Logs record which administrator made each change.', adminName:'Administrator name', password:'Test password', login:'Sign In', loggingIn:'Signing in…',
 badPassword:'Administrator name or password is incorrect.', loginFailed:'Sign in failed. Please try again later.', sessionExpired:'Your session expired. Please sign in again.', needName:'Please enter an administrator name.',
 testEnv:'TEST environment · fictional data only', testShort:'TEST', crumb:'FAY Warehouse　 / ', reload:'Refresh data', signOut:'Sign Out', fullAdmin:'Full-access administrator',

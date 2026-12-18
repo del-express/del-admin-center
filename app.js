@@ -97,6 +97,7 @@ function applyLang() {
   if (!$('side').hidden) { renderNav(); $('sideAdminRole').textContent = t('fullAdmin'); route(true); if (S.drawer) renderDrawer(); }
 }
 var IS_PROD = String(CFG.ENV_LABEL || '').toLowerCase() === 'prod';
+function isProd() { return IS_PROD; }
 if (IS_PROD && window.DEL_I18N) { ['zh', 'en'].forEach(function (L) { var d = window.DEL_I18N[L]; if (d && d.prodEnv) { d.testEnv = d.prodEnv; d.testShort = d.prodShort; } }); }
 function applyEnvLabels() {
   if (!IS_PROD) return;
@@ -121,7 +122,7 @@ var NAV = [
   ['logs', 'navLogs', 'zhLogs', 'logs'], ['sync', 'navSync', 'zhSync', 'sync'], ['settings', 'navSettings', 'zhSettings', 'settings']
 ];
 function renderNav() {
-  $('sideNav').innerHTML = NAV.map(function (n) {
+  $('sideNav').innerHTML = NAV.filter(function (n) { return !(isProd() && n[0] === 'weekly'); }).map(function (n) {
     if (n[0] === 'grp') return '<small class="grp">' + esc(t(n[1])) + '</small>';
     var zh = t(n[2]);
     return '<button class="nav' + (S.page === n[0] ? ' on' : '') + '" data-page="' + n[0] + '">' + icon(n[3]) + '<span class="lbl">' + esc(t(n[1])) + '</span>' + (zh ? '<span class="zh">' + esc(zh) + '</span>' : '') + '</button>';
@@ -189,6 +190,7 @@ function kpiMatch(d, k) {
 function route(keep) {
   var p = (location.hash || '#dashboard').slice(1).split('?')[0];
   if (!NAV.some(function (n) { return n[0] === p; })) p = 'dashboard';
+  if (isProd() && p === 'weekly') p = 'dashboard';
   if (S.page !== p && !keep) { S.pg = 0; }
   S.page = p; renderNav();
   var item = NAV.find(function (n) { return n[0] === p; });
@@ -238,7 +240,7 @@ function filteredDrivers() {
 }
 function kpiCards(active) {
   var k = (S.list && S.list.kpi) || {};
-  var items = [['', 'kpiTotal', 'total', 'drivers', 'blue'], ['active', 'kpiActive', 'active', 'check', 'green'], ['pendingReview', 'kpiPending', 'pendingReview', 'clock', 'orange'], ['missingBank', 'kpiMissingBank', 'missingBank', 'bank', 'orange'], ['profileIssues', 'kpiProfileIssues', 'profileIssues', 'link', 'red'], ['weeklyNotSubmitted', 'kpiWeekly', 'weeklyNotSubmitted', 'calendar', 'gray']];
+  var items = [['', 'kpiTotal', 'total', 'drivers', 'blue'], ['active', 'kpiActive', 'active', 'check', 'green'], ['pendingReview', 'kpiPending', 'pendingReview', 'clock', 'orange'], ['missingBank', 'kpiMissingBank', 'missingBank', 'bank', 'orange'], ['profileIssues', 'kpiProfileIssues', 'profileIssues', 'link', 'red'], ['weeklyNotSubmitted', 'kpiWeekly', 'weeklyNotSubmitted', 'calendar', 'gray']].filter(function (it) { return !(isProd() && it[0] === 'weeklyNotSubmitted'); });
   return '<div class="cards" id="kpis">' + items.map(function (it) {
     var v = k[it[2]];
     return '<button class="card' + (active === it[0] ? ' active' : '') + '" data-kpi="' + it[0] + '"><span class="symbol ' + it[4] + '">' + icon(it[3]) + '</span><span><span class="cl">' + esc(t(it[1])) + '</span><b>' + (v === undefined ? '–' : esc(v)) + '</b></span></button>';
@@ -247,9 +249,9 @@ function kpiCards(active) {
 function driverTable(rows, cols) {
   var page = rows.slice(S.pg * S.size, S.pg * S.size + S.size);
   var body = page.map(function (d) {
-    return '<tr class="clickable" data-key="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + profilePill(d) + '</td><td>' + esc(d.onboarding || t('none')) + '</td><td>' + bankPill(d) + '</td><td>' + weeklyPill(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '">' + esc(t('view')) + '</button></td></tr>';
+    return '<tr class="clickable" data-key="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + profilePill(d) + '</td><td>' + esc(d.onboarding || t('none')) + '</td><td>' + bankPill(d) + '</td>' + (isProd() ? '' : '<td>' + weeklyPill(d) + '</td>') + '<td><button class="link" data-view="' + esc(d.key) + '">' + esc(t('view')) + '</button></td></tr>';
   }).join('');
-  return '<div class="scroll"><table><thead><tr>' + thSort('name', t('colDriver')) + thSort('phone', t('colPhone')) + thSort('account', t('colAccount')) + thSort('profile', t('colProfile')) + thSort('onboarding', t('colOnboarding')) + thSort('banking', t('colBanking')) + thSort('weekly', t('colWeekly')) + '<th>' + esc(t('colAction')) + '</th></tr></thead><tbody>' + body + '</tbody></table></div>' + (page.length ? '' : '<div class="empty">' + esc(t('noRows')) + '</div>');
+  return '<div class="scroll"><table><thead><tr>' + thSort('name', t('colDriver')) + thSort('phone', t('colPhone')) + thSort('account', t('colAccount')) + thSort('profile', t('colProfile')) + thSort('onboarding', t('colOnboarding')) + thSort('banking', t('colBanking')) + (isProd() ? '' : thSort('weekly', t('colWeekly'))) + '<th>' + esc(t('colAction')) + '</th></tr></thead><tbody>' + body + '</tbody></table></div>' + (page.length ? '' : '<div class="empty">' + esc(t('noRows')) + '</div>');
 }
 function pageDrivers() {
   var f = S.filters;
@@ -258,11 +260,11 @@ function pageDrivers() {
     sel('fAccount', f.account, [['', 'allAccount'], ['Active', 'stActive'], ['Pending Review', 'stPending'], ['Onboarding', 'stOnboarding'], ['Inactive', 'stInactive'], ['Suspended', 'stSuspended'], ['Banned', 'stBanned']]) +
     sel('fProfile', f.profile, [['', 'allProfile'], ['matched', 'pfMatched'], ['review', 'pfReview'], ['unclaimed', 'pfUnclaimed'], ['applicant', 'pfApplicant'], ['noProfile', 'pfNoProfile'], ['restricted', 'pfRestricted']]) +
     sel('fBank', f.bank, [['', 'allBank'], ['confirmed', 'bkConfirmed'], ['submitted', 'bkSubmitted'], ['missing', 'bkMissing'], ['needInfo', 'bkNeedInfo'], ['rejected', 'bkRejected']]) +
-    sel('fWeekly', f.weekly, [['', 'allWeekly'], ['submitted', 'wkSubmitted'], ['missing', 'wkMissing']]) +
+    (isProd() ? '' : sel('fWeekly', f.weekly, [['', 'allWeekly'], ['submitted', 'wkSubmitted'], ['missing', 'wkMissing']])) +
     '<button class="link" id="resetF">' + esc(t('reset')) + '</button><span class="grow"></span><small id="cnt"></small></div><div id="results"></div></div>';
   renderDriverResults();
   $('q').addEventListener('input', function () { var t0 = performance.now(); f.q = this.value; S.pg = 0; renderDriverResults(); S.perf.search = +(performance.now() - t0).toFixed(2); });
-  [['fAccount', 'account'], ['fProfile', 'profile'], ['fBank', 'bank'], ['fWeekly', 'weekly']].forEach(function (x) { $(x[0]).onchange = function () { f[x[1]] = this.value; S.pg = 0; renderDriverResults(); }; });
+  [['fAccount', 'account'], ['fProfile', 'profile'], ['fBank', 'bank'], ['fWeekly', 'weekly']].forEach(function (x) { if (!$(x[0])) return; $(x[0]).onchange = function () { f[x[1]] = this.value; S.pg = 0; renderDriverResults(); }; });
   $('resetF').onclick = function () { S.filters = { q: '', account: '', profile: '', bank: '', weekly: '', kpi: '' }; S.pg = 0; pageDrivers(); };
   $('csvBtn').onclick = exportCsv;
   $('kpis').onclick = function (e) { var b = e.target.closest('[data-kpi]'); if (!b) return; var k = b.getAttribute('data-kpi'); f.kpi = f.kpi === k ? '' : k; S.pg = 0; pageDrivers(); };
@@ -276,14 +278,15 @@ function renderDriverResults() {
   $('results').querySelectorAll('[data-sort]').forEach(function (th) { th.onclick = function () { var c = th.getAttribute('data-sort'); if (S.sort.col === c) S.sort.dir *= -1; else S.sort = { col: c, dir: 1 }; renderDriverResults(); }; });
 }
 $('page').addEventListener('click', function (e) {
+  var ob = e.target.closest('[data-onbview]'); if (ob) { S.onbView = ob.getAttribute('data-onbview'); pagePhase('onboarding'); return; }
   var v = e.target.closest('[data-view]'); if (v) { openDrawer(v.getAttribute('data-view'), v.getAttribute('data-tab') || 'overview'); return; }
   var tr = e.target.closest('tr[data-key]'); if (tr && !e.target.closest('button:not([data-view])')) openDrawer(tr.getAttribute('data-key'), tr.getAttribute('data-tab') || 'overview');
 });
 function csvCell(v) { v = String(v === undefined || v === null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function exportCsv() {
   var rows = filteredDrivers();
-  var txt = '\ufeff' + [[t('colDriver'), 'ID', t('colPhone'), 'Email', t('colAccount'), t('colProfile'), t('colOnboarding'), t('colBanking'), t('colWeekly')]].concat(rows.map(function (d) {
-    return [d.name, d.driverId || d.applicantId || d.key, d.phone, d.email, d.accountStatus, profileKind(d), d.onboarding, bankKind(d), d.weeklyThisWeek ? 'submitted' : 'not_submitted'];
+  var txt = '\ufeff' + [[t('colDriver'), 'ID', t('colPhone'), 'Email', t('colAccount'), t('colProfile'), t('colOnboarding'), t('colBanking')].concat(isProd() ? [] : [t('colWeekly')])].concat(rows.map(function (d) {
+    return [d.name, d.driverId || d.applicantId || d.key, d.phone, d.email, d.accountStatus, profileKind(d), d.onboarding, bankKind(d)].concat(isProd() ? [] : [d.weeklyThisWeek ? 'submitted' : 'not_submitted']);
   })).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); a.download = 'del-admin-drivers-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
 }
@@ -406,6 +409,13 @@ function bindLoginButtons(root, g, refresh) {
     };
   });
 }
+function afterLocalWrite(key) {
+  var c = cachedDetail(key);
+  if (c && S.drawer && S.drawer.profile && S.drawer.profile.key === c.profile.key && !S.drawer._local) { S.drawer = c; renderDrawer(); return; }
+  var row = findRow(key);
+  if (row && S.drawer && S.drawer._local) { S.drawer = detailFromRow(row); }
+  if (S.drawer) renderDrawer();
+}
 function promptPhone(g, refresh) {
   openModal('<h2>' + esc(t('updatePhone')) + '</h2><p>' + esc(g.profile.name || g.profile.key) + ' · ' + esc(g.profile.phone || t('none')) + '</p><div class="form"><label>' + esc(t('newPhone')) + '</label><input id="npPhone" placeholder="910-555-01xx"></div><div class="note gray">' + esc(t('driverCenterNote')) + '</div><div class="rowbtn"><span class="grow"></span><button id="mCancel">' + esc(t('cancel')) + '</button><button class="primary" id="mOk">' + esc(t('confirm')) + '</button></div>');
   $('mCancel').onclick = closeModal;
@@ -426,8 +436,12 @@ function patchListState(r) {
     patched = true;
   }
   if (S.list && r.kpi) { S.list.kpi = r.kpi; patched = true; }
+  if (r.driver && r.driver.ok && r.driver.profile) cacheDetail(r.driver);
+  else if (r.row && r.row.key) dropDetailCache(r.row.key);
   if (r.driver && r.driver.ok && S.drawer && S.drawer.profile && r.driver.profile && S.drawer.profile.key === r.driver.profile.key) {
     S.drawer = r.driver;
+  } else if (S.drawer && S.drawer._local && r.row && r.row.key && S.drawer.profile.key === r.row.key) {
+    S.drawer = detailFromRow(r.row);
   }
   return patched;
 }
@@ -483,6 +497,13 @@ function pageBanking() {
 }
 
 /* ---------- Phase D/E read-only ---------- */
+function isActiveStatus(d) { return /^active$/i.test(String((d && d.accountStatus) || '').trim()); }
+function onbApproved(d) { return isActiveStatus(d) || /^submitted/i.test(String((d && d.onboarding) || '').trim()); }
+function onbReviewPill(d) {
+  if (onbApproved(d)) return '<span class="pill green">' + esc(t('onbApproved')) + '</span>' + (d.onboarding ? '<small>' + esc(d.onboarding) + '</small>' : '');
+  var s = String(d.onboarding || '');
+  return '<span class="pill ' + (s ? 'orange' : 'gray') + '">' + esc(s || t('onbPending')) + '</span>';
+}
 function pagePhase(kind) {
   var D = drivers();
   var title = { onboarding: 'navOnboarding', weekly: 'navWeekly', qualification: 'navQualification', payments: 'navPayments', noshow: 'navNoshow' }[kind];
@@ -490,16 +511,24 @@ function pagePhase(kind) {
   if (kind === 'noshow') { $('page').innerHTML = head(t(title)) + banner; return; }
   var cols = { onboarding: t('colOnboarding'), weekly: t('colWeekly'), qualification: t('examStatus'), payments: t('bankStatus') }[kind];
   var cell = {
-    onboarding: function (d) { return esc(d.onboarding || t('none')) + (d.onboardingAt ? '<small>' + fmtTime(d.onboardingAt) + '</small>' : ''); },
+    onboarding: function (d) { return onbReviewPill(d) + (d.onboardingAt ? '<small>' + fmtTime(d.onboardingAt) + '</small>' : ''); },
     weekly: function (d) { return weeklyPill(d) + (d.weeklyLast ? '<small>' + fmtTime(d.weeklyLast) + '</small>' : ''); },
     qualification: function (d) { var s = d.exam || ''; return '<span class="pill ' + (s === 'passed' ? 'green' : s === 'failed' ? 'red' : 'gray') + '">' + esc(s || t('none')) + '</span>' + (d.examScore ? ' ' + esc(d.examScore) : '') + (d.examDue ? '<small>' + esc(d.examDue) + '</small>' : ''); },
     payments: function (d) { return bankPill(d); }
   }[kind];
   var summary = '';
   if (kind === 'weekly') summary = '<div class="cards four">' + dashCard('drivers', 'wkSubmitted', D.filter(function (d) { return d.weeklyThisWeek; }).length, 'check', 'green') + dashCard('drivers', 'wkMissing', D.filter(function (d) { return !d.weeklyThisWeek; }).length, 'calendar', 'gray') + '</div>';
+  if (kind === 'onboarding') {
+    var appr = D.filter(onbApproved).length;
+    summary = '<div class="cards four">' + dashCard('drivers', 'onbApprovedCard', appr, 'check', 'green') + dashCard('drivers', 'onbPendingCard', D.length - appr, 'clock', 'orange') + '</div>' +
+      '<div class="panel"><div class="tool"><div class="tabs">' + [['pending', 'onbPendingCard'], ['approved', 'onbApprovedCard'], ['all', 'allRows']].map(function (x) { return '<button class="' + ((S.onbView || 'pending') === x[0] ? 'current' : '') + '" data-onbview="' + x[0] + '">' + esc(t(x[1])) + '</button>'; }).join('') + '</div></div></div>';
+    var v = S.onbView || 'pending';
+    D = D.filter(function (d) { return v === 'all' ? true : v === 'approved' ? onbApproved(d) : !onbApproved(d); });
+    D = D.slice().sort(function (a, b) { return (onbApproved(a) ? 1 : 0) - (onbApproved(b) ? 1 : 0) || String(a.name || '').localeCompare(String(b.name || '')); });
+  }
   if (kind === 'qualification') summary = '<div class="cards four">' + dashCard('drivers', 'stepExam', D.filter(function (d) { return d.exam === 'passed'; }).length, 'qualification', 'green') + dashCard('drivers', 'kpiTotal', D.length, 'drivers', 'blue') + '</div>';
   $('page').innerHTML = head(t(title)) + banner + summary + '<div class="panel"><div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th><th>' + esc(t('colAccount')) + '</th><th>' + esc(cols) + '</th><th></th></tr></thead><tbody>' +
-    D.map(function (d) { return '<tr class="clickable" data-key="' + esc(d.key) + '" data-tab="' + (kind === 'payments' ? 'payments' : 'progress') + '"><td>' + driverCell(d) + '</td><td>' + esc(d.phone) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + cell(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="' + (kind === 'payments' ? 'payments' : 'progress') + '">' + esc(t('view')) + '</button></td></tr>'; }).join('') + '</tbody></table></div></div>';
+    D.map(function (d) { return '<tr class="clickable" data-key="' + esc(d.key) + '" data-tab="' + (kind === 'payments' ? 'payments' : (kind === 'onboarding' || isProd() ? 'overview' : 'progress')) + '"><td>' + driverCell(d) + '</td><td>' + esc(d.phone) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + cell(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="' + (kind === 'payments' ? 'payments' : (kind === 'onboarding' || isProd() ? 'overview' : 'progress')) + '">' + esc(t('view')) + '</button></td></tr>'; }).join('') + '</tbody></table></div></div>';
 }
 
 /* ---------- Activity Logs ---------- */
@@ -537,7 +566,7 @@ function pageSync() {
     S.sync = r;
     var mods = (r && r.modules) || [];
     var order = ['master', 'account', 'weekly', 'banking', 'payment', 'onboarding', 'link'];
-    mods = mods.slice().sort(function (a, b) { return order.indexOf(a.module) - order.indexOf(b.module); });
+    mods = mods.filter(function (m) { return !(isProd() && m.module === 'weekly'); }).slice().sort(function (a, b) { return order.indexOf(a.module) - order.indexOf(b.module); });
     $('page').innerHTML = head(t('syncTitle'), '', '<button class="primary" id="syncAll">' + icon('sync') + esc(t('refreshAll')) + '</button>') +
       '<div class="panel mb"><div class="scroll"><table><thead><tr><th>' + esc(t('module')) + '</th><th>' + esc(t('lastSync')) + '</th><th>' + esc(t('status')) + '</th><th>' + esc(t('unmatched')) + '</th><th>' + esc(t('lastRead')) + '</th><th>' + esc(t('lastWrite')) + '</th><th>' + esc(t('rows')) + '</th><th>' + esc(t('errorDetail')) + '</th></tr></thead><tbody>' +
       mods.map(function (m) {
@@ -566,38 +595,59 @@ function pageSettings() {
 function pair(a, b) { return '<div class="pair"><span>' + esc(a) + '</span><b>' + esc(b === undefined || b === null || b === '' ? t('none') : b) + '</b></div>'; }
 
 /* ---------- Drawer ---------- */
-var DTABS = [['overview', 'tabOverview'], ['profile', 'tabProfile'], ['login', 'tabLogin'], ['banking', 'tabBanking'], ['progress', 'tabProgress'], ['payments', 'tabPayments'], ['history', 'tabHistory']];
-function renderDrawerPreview(row) {
-  var idLabel = row.driverId || row.applicantId || row.accountId || row.key;
-  var dot = (row.accountStatus === 'Banned' || row.accountStatus === 'Suspended') ? 'red' : (profileKind(row) === 'matched' && row.accountStatus === 'Active' ? 'green' : 'orange');
-  return '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true">' +
-    '<div class="line">' + avatarHtml(row.name, row.key) + '<div class="grow"><h2>' + esc(row.name || t('none')) + ' <span class="dot ' + dot + '"></span></h2><small>' + esc(idLabel) + '　·　' + esc(row.station || 'FAY') + ' Warehouse</small></div><button class="plain" aria-label="' + esc(t('close')) + '" id="dClose">' + icon('close') + '</button></div>' +
-    '<div class="tabs">' + DTABS.map(function (x) { return '<button class="' + (S.drawerTab === x[0] ? 'current' : '') + '" disabled>' + esc(t(x[1])) + '</button>'; }).join('') + '</div>' +
-    '<div class="spin-bar"><span class="spinner"></span><span>' + esc(t('loadingDetail')) + '</span></div>' +
-    '<div id="dBody"><h3>' + esc(t('accountInfo')) + '</h3>' +
-    '<div class="pair"><span>' + esc(t('phone')) + '</span><b>' + phoneCell(row) + '</b></div>' +
-    '<div class="pair"><span>' + esc(t('colAccount')) + '</span><b>' + acctPill(row.accountStatus) + '</b></div>' +
-    '<div class="pair"><span>' + esc(t('colProfile')) + '</span><b>' + profilePill(row) + '</b></div>' +
-    '<div class="pair"><span>' + esc(t('colOnboarding')) + '</span><b>' + esc(row.onboarding || t('none')) + '</b></div>' +
-    '<div class="pair"><span>' + esc(t('colBanking')) + '</span><b>' + bankPill(row) + '</b></div>' +
-    '<div class="pair"><span>' + esc(t('colWeekly')) + '</span><b>' + weeklyPill(row) + '</b></div>' +
-    (row.email ? '<div class="pair"><span>' + esc(t('email')) + '</span><b>' + esc(row.email) + '</b></div>' : '') +
-    '</div></section></div>';
+var DTABS_ALL = [['overview', 'tabOverview'], ['profile', 'tabProfile'], ['login', 'tabLogin'], ['banking', 'tabBanking'], ['progress', 'tabProgress'], ['payments', 'tabPayments'], ['history', 'tabHistory']];
+var DTABS = DTABS_ALL;
+function detailFromRow(row) {
+  return { ok: true, _local: true, version: '', generatedAt: '',
+    profile: { key: row.key, driverId: row.driverId || '', applicantId: row.applicantId || '', accountId: row.accountId || '', name: row.name || '',
+      phone: row.phone || '', phone10: row.phone10 || '', masterPhone: row.phone || '', loggedIn: !!row.loggedIn, emailFull: row.email || '', station: row.station || 'FAY',
+      language: row.language || '', accountStatus: row.accountStatus || '', profileState: row.profileState || '', binding: row.binding || '', pendingClaimId: row.pendingClaimId || '' },
+    listRow: row, progress: null, note: null, matching: { sources: [] }, history: [] };
 }
+function cacheDetail(g) {
+  if (!g || !g.ok || !g.profile) return;
+  S.detailCache = S.detailCache || {};
+  [g.profile.key, g.profile.driverId, g.profile.accountId, g.profile.applicantId].forEach(function (k) { if (k) S.detailCache[k] = g; });
+}
+function cachedDetail(key) { return (S.detailCache && S.detailCache[key]) || null; }
+function dropDetailCache(key) {
+  if (!S.detailCache) return;
+  var g = S.detailCache[key];
+  Object.keys(S.detailCache).forEach(function (k) { if (k === key || (g && S.detailCache[k] === g)) delete S.detailCache[k]; });
+}
+var DEEP_TABS = ['profile', 'login', 'banking', 'progress', 'payments', 'history'];
 function openDrawer(key, tab) {
-  var t0 = performance.now();
   S.drawerTab = tab || 'overview';
   S.drawerReqId = (S.drawerReqId || 0) + 1;
-  var reqId = S.drawerReqId;
-  var preview = findRow(key);
-  $('modal').innerHTML = preview ? renderDrawerPreview(preview) : '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true"><div class="empty">' + esc(t('loading')) + '</div></section></div>';
+  var cached = cachedDetail(key);
+  if (cached) { S.drawer = cached; renderDrawer(); return Promise.resolve(cached); }
+  var row = findRow(key);
+  if (row) {
+    S.drawer = detailFromRow(row);
+    renderDrawer();
+    if (DEEP_TABS.indexOf(S.drawerTab) >= 0) return loadDetail(key, S.drawerTab);
+    return Promise.resolve(S.drawer);
+  }
+  $('modal').innerHTML = '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true"><div class="empty">' + esc(t('loading')) + '</div></section></div>';
   $('dShade').onclick = function (e) { if (e.target === this) closeDrawer(); };
-  if ($('dClose')) $('dClose').onclick = closeDrawer;
-  return api('GET', '/api/admin/driver?key=' + encodeURIComponent(key)).then(function (g) {
-    if (S.drawerReqId !== reqId) return;
+  return loadDetail(key, S.drawerTab);
+}
+function loadDetail(key, tab, force) {
+  var t0 = performance.now();
+  var cached = !force && cachedDetail(key);
+  if (cached) { S.drawer = cached; S.drawerTab = tab || S.drawerTab; renderDrawer(); return Promise.resolve(cached); }
+  S.drawerReqId = (S.drawerReqId || 0) + 1;
+  var reqId = S.drawerReqId;
+  S.detailLoading = key;
+  if (S.drawer) renderDrawer();
+  return api('GET', '/api/admin/driver?key=' + encodeURIComponent(key) + (force ? '&fresh=1' : '')).then(function (g) {
+    if (S.drawerReqId !== reqId) return g;
+    S.detailLoading = null;
     S.perf.detail = Math.round(performance.now() - t0);
-    if (!g.ok) { closeDrawer(); if (g._status !== 401) toast(t('loadFailed') + ' (' + (g.code || '') + ')', 'err'); return; }
-    S.drawer = g; renderDrawer();
+    if (!g.ok) { if (!S.drawer) closeDrawer(); else renderDrawer(); if (g._status !== 401) toast(t('loadFailed') + ' (' + (g.code || '') + ')', 'err'); return g; }
+    cacheDetail(g);
+    S.drawer = g; if (tab) S.drawerTab = tab; renderDrawer();
+    return g;
   });
 }
 function closeDrawer() { S.drawerReqId = (S.drawerReqId || 0) + 1; $('modal').innerHTML = ''; S.drawer = null; }
@@ -605,17 +655,24 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if
 function statusDot(g) { var p = g.profile; if (p.accountStatus === 'Banned' || p.accountStatus === 'Suspended') return 'red'; var k = profileKind(Object.assign({}, p, findRow(p.key) || {})); if (k === 'matched' && p.accountStatus === 'Active') return 'green'; return 'orange'; }
 function renderDrawer() {
   var g = S.drawer; if (!g) return; var p = g.profile;
+  DTABS = DTABS_ALL.filter(function (x) { return !(isProd() && x[0] === 'progress'); });
+  if (DTABS.every(function (x) { return x[0] !== S.drawerTab; })) S.drawerTab = 'overview';
   var idLabel = p.driverId || p.applicantId || p.accountId || p.key;
   var body = { overview: dOverview, profile: dProfile, login: dLogin, banking: dBanking, progress: dProgress, payments: dPayments, history: dHistory }[S.drawerTab] || dOverview;
+  if (g._local && DEEP_TABS.indexOf(S.drawerTab) >= 0) body = function () { return '<div class="spin-bar"><span class="spinner"></span><span>' + esc(t('loadingDetail')) + '</span></div>'; };
   $('modal').innerHTML = '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true"><div class="line">' + avatarHtml(p.name, p.key) + '<div class="grow"><h2>' + esc(p.name || t('none')) + ' <span class="dot ' + statusDot(g) + '"></span></h2><small>' + esc(idLabel) + '　·　' + esc((p.station || 'FAY')) + ' Warehouse</small></div><button class="plain" aria-label="' + esc(t('close')) + '" id="dClose">' + icon('close') + '</button></div>' +
     '<div class="tabs">' + DTABS.map(function (x) { return '<button class="' + (S.drawerTab === x[0] ? 'current' : '') + '" data-dtab="' + x[0] + '">' + esc(t(x[1])) + '</button>'; }).join('') + '</div>' +
     '<div id="dBody">' + body(g) + '</div><div class="note gray">' + esc(t('testEnv')) + ' · ' + esc(t('version')) + ' ' + esc(String(g.version || '').slice(0, 8)) + '</div></section></div>';
   $('dShade').onclick = function (e) { if (e.target === this) closeDrawer(); };
   $('dClose').onclick = closeDrawer;
-  $('modal').querySelectorAll('[data-dtab]').forEach(function (b) { b.onclick = function () { S.drawerTab = b.getAttribute('data-dtab'); renderDrawer(); }; });
+  $('modal').querySelectorAll('[data-dtab]').forEach(function (b) { b.onclick = function () {
+    var tab = b.getAttribute('data-dtab'); S.drawerTab = tab;
+    if (g._local && DEEP_TABS.indexOf(tab) >= 0) { loadDetail(p.key, tab); return; }
+    renderDrawer();
+  }; });
   bindDrawer(g);
 }
-function refreshDrawer(tab) { if (S.drawer) return openDrawer(S.drawer.profile.key, tab || S.drawerTab); }
+function refreshDrawer(tab) { if (!S.drawer) return; var key = S.drawer.profile.key; dropDetailCache(key); return loadDetail(key, tab || S.drawerTab, true); }
 function stepDone(s) { return s.status === 'submitted' || (s.key === 'routerunner' && s.status === 'pending_review'); }
 function stepLabel(k) { return t({ onboarding: 'stepOnboarding', routerunner: 'stepRouteRunner', directDeposit: 'stepDeposit', weekly: 'stepWeekly', sopTraining: 'stepSop', qualification: 'stepExam' }[k] || k); }
 function stepPill(s) { var d = stepDone(s); return '<span class="pill ' + (d ? 'green' : s.status === 'pending_review' ? 'orange' : s.status === 'deferred' || s.status === 'unavailable' ? 'gray' : 'gray') + '">' + esc(d ? (S.lang === 'zh' ? '已完成' : 'Done') : s.status) + '</span>'; }
@@ -625,7 +682,30 @@ function progressHtml(pr) {
   return '<div class="line"><b>' + pr.completed + '/' + pr.total + '</b></div><div class="bar big"><div style="width:' + pct + '%"></div></div><ul class="steps">' + (pr.steps || []).map(function (s) { return '<li><span>' + esc(stepLabel(s.key)) + '</span>' + stepPill(s) + '</li>'; }).join('') + '</ul>';
 }
 var STATUSES = ['Onboarding', 'Pending Review', 'Active', 'Inactive', 'Suspended', 'Banned'];
+function localStatusOptions(cur) {
+  var list = STATUSES.slice(); if (cur && list.indexOf(cur) < 0) list.unshift(cur);
+  return list.map(function (s) { return '<option' + (s === cur ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
+}
+function dLocalOverview(g) {
+  var p = g.profile, row = g.listRow || findRow(p.key) || {};
+  var loading = S.detailLoading === p.key;
+  return '<div class="line mb"><span class="grow"></span><button class="small" id="loadFullBtn"' + (loading ? ' disabled' : '') + '>' + esc(t('loadFullDetail')) + '</button></div>' +
+    (loading ? '<div class="spin-bar"><span class="spinner"></span><span>' + esc(t('loadingDetail')) + '</span></div>' : '') +
+    '<h3>' + esc(t('accountInfo')) + '</h3>' +
+    pair(t('fullName'), p.name) +
+    '<div class="pair"><span>' + esc(t('phone')) + (p.loggedIn ? ' <span class="pill green sm">' + esc(t('loggedInBadge')) + '</span>' : '') + '</span><b>' + esc(p.phone || p.masterPhone || t('none')) + ' <button class="small" id="fPhoneBtn">' + esc(t('changePhone')) + '</button></b></div>' +
+    pair(t('email'), p.emailFull) +
+    pair('Station', p.station || 'FAY') +
+    '<div class="pair"><span>' + esc(t('colProfile')) + '</span><b>' + profilePill(Object.assign({}, row, p)) + '</b></div>' +
+    '<div class="pair"><span>' + esc(t('accountStatus')) + '</span><b><select id="qStatus" style="width:auto;display:inline-block">' + localStatusOptions(p.accountStatus) + '</select> <button class="small" id="qStatusBtn">' + esc(t('setStatusBtn')) + '</button></b></div>' +
+    '<h3>' + esc(t('colOnboarding')) + ' · ' + esc(t('colBanking')) + '</h3>' +
+    pair(t('colOnboarding'), row.onboarding) +
+    '<div class="pair"><span>' + esc(t('colBanking')) + '</span><b>' + bankPill(row) + '</b></div>' +
+    (row.finance ? pair(t('financeDecision'), row.finance) : '') +
+    '<div class="note gray">' + esc(t('instantOverviewNote')) + '</div>';
+}
 function dOverview(g) {
+  if (g._local) return dLocalOverview(g);
   var p = g.profile, row = findRow(p.key) || {};
   var pm = profileKind(Object.assign({}, row, { profileState: p.profileState, binding: p.binding }));
   var pmText = t({ matched: 'pfMatched', review: 'pfReview', unclaimed: 'pfUnclaimed', applicant: 'pfApplicant', noProfile: 'pfNoProfile', restricted: 'pfRestricted' }[pm]);
@@ -681,7 +761,7 @@ function saveOverview(g) {
     }
     toast(t('saved'), 'ok');
     S.logs = null;
-    S.drawer = chk;
+    S.drawer = chk; cacheDetail(chk);
     if (patchListState(r)) {
       route(true);
       renderDrawer();
@@ -695,7 +775,7 @@ var SRC_KEYS = { master: 'srcMaster', ob: 'srcOb', bank: 'srcBank', weekly: 'src
 function matchingHtml(g) {
   var m = g.matching || { sources: [] };
   var order = ['master', 'ob', 'bank', 'weekly', 'payment', 'attendance'];
-  var src = (m.sources || []).slice().sort(function (a, b) { return order.indexOf(a.source) - order.indexOf(b.source); });
+  var src = (m.sources || []).filter(function (s) { return !(isProd() && s.source === 'weekly'); }).slice().sort(function (a, b) { return order.indexOf(a.source) - order.indexOf(b.source); });
   var tbl = '<div class="scroll"><table><thead><tr><th>' + esc(t('srcCol')) + '</th><th>' + esc(t('nameCol')) + '</th><th>' + esc(t('phoneCol')) + '</th><th>' + esc(t('matchCol')) + '</th></tr></thead><tbody>' +
     src.map(function (s) {
       var nm = s.error === 'prod_weekly_deferred' ? t('prodWeeklyDeferred') : (s.error === 'prod_pay_pending_adaptation' ? t('prodPayPending') : (s.name || s.note || t('none')));
@@ -724,7 +804,7 @@ function dBanking(g) {
 function dProgress(g) {
   var o = g.operational || {};
   return '<h3>' + esc(t('progressTitle')) + '</h3>' + progressHtml(g.progress) +
-    pair(t('examStatus'), (o.exam ? (o.exam.status || '') + (o.exam.score ? ' · ' + o.exam.score : '') : '')) + pair(t('weeklyThis'), o.weekly ? (o.weekly.thisWeek ? t('wkSubmitted') : t('wkMissing')) : '') +
+    pair(t('examStatus'), (o.exam ? (o.exam.status || '') + (o.exam.score ? ' · ' + o.exam.score : '') : '')) + (isProd() ? '' : pair(t('weeklyThis'), o.weekly ? (o.weekly.thisWeek ? t('wkSubmitted') : t('wkMissing')) : '')) +
     pair(t('sop'), o.sop && o.sop.acknowledgedAt ? fmtTime(o.sop.acknowledgedAt) : '') + pair(t('routeRunner'), o.routeRunner ? (o.routeRunner.reviewedAt ? fmtTime(o.routeRunner.reviewedAt) : o.routeRunner.selfConfirmedAt ? fmtTime(o.routeRunner.selfConfirmedAt) : '') : '');
 }
 function dPayments(g) {
@@ -743,10 +823,16 @@ function dHistory(g) { return '<h3>' + esc(t('historyTitle')) + '</h3>' + histor
 
 function bindDrawer(g) {
   var body = $('dBody'), key = g.profile.key;
-  var go = body.querySelector('[data-dtab-go]'); if (go) go.onclick = function () { S.drawerTab = 'profile'; renderDrawer(); };
+  var go = body.querySelector('[data-dtab-go]'); if (go) go.onclick = function () { S.drawerTab = 'profile'; if (g._local) loadDetail(key, 'profile'); else renderDrawer(); };
+  if ($('loadFullBtn')) $('loadFullBtn').onclick = function () { loadDetail(key, 'overview', false); };
+  if ($('qStatusBtn')) $('qStatusBtn').onclick = function () {
+    var st = $('qStatus').value; if (st === g.profile.accountStatus) { toast(t('noChanges')); return; }
+    $('qStatusBtn').disabled = true;
+    doAction({ op: 'update_driver_batch', key: key, status: st }, null, t('saved'), function () { afterLocalWrite(key); });
+  };
   if ($('saveBtn')) $('saveBtn').onclick = function () { saveOverview(g); };
-  if ($('histBtn')) $('histBtn').onclick = function () { S.drawerTab = 'history'; renderDrawer(); };
-  if ($('fPhoneBtn')) $('fPhoneBtn').onclick = function () { promptPhone(g, function () { refreshDrawer('overview'); }); };
+  if ($('histBtn')) $('histBtn').onclick = function () { S.drawerTab = 'history'; if (g._local) loadDetail(key, 'history'); else renderDrawer(); };
+  if ($('fPhoneBtn')) $('fPhoneBtn').onclick = function () { promptPhone(g, function () { afterLocalWrite(key); }); };
   if ($('finOk')) $('finOk').onclick = function () { doAction({ op: 'finance_approve', key: key }, g.version, t('saved'), function () { refreshDrawer('banking'); }); };
   if ($('finNo')) $('finNo').onclick = function () { var r = $('finReason').value.trim(); if (!r) { toast(t('rejectReason'), 'err'); return; } doAction({ op: 'finance_reject', key: key, reason: r }, g.version, t('saved'), function () { refreshDrawer('banking'); }); };
   bindLoginButtons(body, g, function () { refreshDrawer('login'); });
