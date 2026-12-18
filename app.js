@@ -238,9 +238,14 @@ function filteredDrivers() {
   var val = function (d, c) { return { name: (d.name || '').toLowerCase(), phone: d.phone10 || '', account: d.accountStatus || '', profile: profileKind(d), onboarding: d.onboarding || '', banking: bankKind(d), weekly: !!d.weeklyThisWeek }[c]; };
   return rows.slice().sort(function (a, b) { var x = val(a, S.sort.col), y = val(b, S.sort.col); var ex = x === '' || x === undefined, ey = y === '' || y === undefined; if (ex !== ey) return ex ? 1 : -1; if (typeof x === 'boolean') { x = x ? 1 : 0; y = y ? 1 : 0; } return (x > y ? 1 : x < y ? -1 : ((a.name || '') > (b.name || '') ? 1 : -1)) * S.sort.dir; });
 }
-function kpiCards(active) {
+function kpiCards(active, opts) {
   var k = (S.list && S.list.kpi) || {};
-  var items = [['', 'kpiTotal', 'total', 'drivers', 'blue'], ['active', 'kpiActive', 'active', 'check', 'green'], ['pendingReview', 'kpiPending', 'pendingReview', 'clock', 'orange'], ['missingBank', 'kpiMissingBank', 'missingBank', 'bank', 'orange'], ['profileIssues', 'kpiProfileIssues', 'profileIssues', 'link', 'red'], ['weeklyNotSubmitted', 'kpiWeekly', 'weeklyNotSubmitted', 'calendar', 'gray']].filter(function (it) { return !(isProd() && it[0] === 'weeklyNotSubmitted'); });
+  var hideProf = opts && opts.hideProfileIssues;
+  var items = [['', 'kpiTotal', 'total', 'drivers', 'blue'], ['active', 'kpiActive', 'active', 'check', 'green'], ['pendingReview', 'kpiPending', 'pendingReview', 'clock', 'orange'], ['missingBank', 'kpiMissingBank', 'missingBank', 'bank', 'orange'], ['profileIssues', 'kpiProfileIssues', 'profileIssues', 'link', 'red'], ['weeklyNotSubmitted', 'kpiWeekly', 'weeklyNotSubmitted', 'calendar', 'gray']].filter(function (it) {
+    if (isProd() && it[0] === 'weeklyNotSubmitted') return false;
+    if (hideProf && it[0] === 'profileIssues') return false;
+    return true;
+  });
   return '<div class="cards" id="kpis">' + items.map(function (it) {
     var v = k[it[2]];
     return '<button class="card' + (active === it[0] ? ' active' : '') + '" data-kpi="' + it[0] + '"><span class="symbol ' + it[4] + '">' + icon(it[3]) + '</span><span><span class="cl">' + esc(t(it[1])) + '</span><b>' + (v === undefined ? '–' : esc(v)) + '</b></span></button>';
@@ -294,10 +299,10 @@ function exportCsv() {
 /* ---------- Dashboard ---------- */
 function pageDashboard() {
   var D = drivers(), s = (S.list && S.list.summary) || {};
-  var loginIssues = D.filter(function (d) { return d.loginHealth && d.loginHealth !== 'ok'; });
+  var loginIssues = D.filter(function (d) { return d.loginHealth && d.loginHealth !== 'ok' && !(isProd() && d.loginHealth === 'unclaimed'); });
   var finPending = D.filter(function (d) { return bankKind(d) === 'submitted'; });
   var review = ((S.list && S.list.reviewLinks) || []).length + D.filter(function (d) { return d.binding === 'claim_pending'; }).length;
-  $('page').innerHTML = head(t('dashTitle'), t('testEnv')) + kpiCards('') +
+  $('page').innerHTML = head(t('dashTitle'), t('testEnv')) + kpiCards('', { hideProfileIssues: isProd() }) +
     '<div class="cards four">' +
     dashCard('login', 'navLogin', loginIssues.length, 'login', 'red') + dashCard('banking', 'dashFinance', finPending.length, 'banking', 'orange') +
     dashCard('matching', 'reviewQueue', review, 'matching', 'purple') + dashCard('sync', 'navSync', '', 'sync', 'blue') + '</div>' +
