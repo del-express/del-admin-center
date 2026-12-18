@@ -1,4 +1,4 @@
-/* DEL Admin Center - Phase A/B/C (TEST). Talks only to the TEST Worker admin API. No secrets stored in code. */
+/* DEL Admin Center. Talks only to the configured admin API. No secrets stored in code. */
 (function () {
 'use strict';
 var CFG = window.DEL_ADMIN_CONFIG || {};
@@ -93,8 +93,20 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
   $('langBtn').textContent = S.lang === 'zh' ? 'English' : '中文';
   $('langBtnLogin').textContent = S.lang === 'zh' ? 'English' : '中文';
+  applyEnvLabels();
   if (!$('side').hidden) { renderNav(); $('sideAdminRole').textContent = t('fullAdmin'); route(true); if (S.drawer) renderDrawer(); }
 }
+var IS_PROD = String(CFG.ENV_LABEL || '').toLowerCase() === 'prod';
+if (IS_PROD && window.DEL_I18N) { ['zh', 'en'].forEach(function (L) { var d = window.DEL_I18N[L]; if (d && d.prodEnv) { d.testEnv = d.prodEnv; d.testShort = d.prodShort; } }); }
+function applyEnvLabels() {
+  if (!IS_PROD) return;
+  document.title = S.lang === 'zh' ? 'DEL Admin Center · 生产环境' : 'DEL Admin Center · Production';
+  document.querySelectorAll('[data-i18n="testEnv"]').forEach(function (el) { el.textContent = t('prodEnv'); el.classList.remove('orange'); el.classList.add('green'); });
+  document.querySelectorAll('[data-i18n="testShort"]').forEach(function (el) { el.textContent = t('prodShort'); el.classList.remove('orange'); el.classList.add('green'); });
+  document.querySelectorAll('[data-i18n="loginHint"]').forEach(function (el) { el.textContent = t('prodLoginHint'); });
+  document.querySelectorAll('[data-i18n="password"]').forEach(function (el) { el.textContent = t('prodPassword'); });
+}
+applyEnvLabels();
 function toggleLang() { S.lang = S.lang === 'zh' ? 'en' : 'zh'; localStorage.setItem('dac_lang', S.lang); applyLang(); }
 $('langBtn').addEventListener('click', toggleLang); $('langBtnLogin').addEventListener('click', toggleLang);
 
