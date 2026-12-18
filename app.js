@@ -69,7 +69,7 @@ function showApp() {
   $('sideAdminRole').textContent = t('fullAdmin');
   renderNav();
   var t0 = performance.now();
-  loadList(true).then(function () { S.perf.first = Math.round(performance.now() - t0 + (performance.timing ? 0 : 0)); route(); });
+  loadList(false).then(function () { S.perf.first = Math.round(performance.now() - t0 + (performance.timing ? 0 : 0)); route(); });
 }
 $('loginForm').addEventListener('submit', function (e) {
   e.preventDefault();
