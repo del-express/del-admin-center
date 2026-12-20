@@ -560,8 +560,10 @@ function pageBanking() {
   var D = drivers().filter(function (d) { return d.driverId || d.applicantId; });
   var order = { submitted: 0, needInfo: 1, rejected: 2, missing: 3, confirmed: 4 };
   D = D.slice().sort(function (a, b) { return order[bankKind(a)] - order[bankKind(b)]; });
+  var DB = D; D = D.slice(S.pg * S.size, S.pg * S.size + S.size);
   $('page').innerHTML = head(t('bankTitle'), t('bankNote')) + '<div class="panel"><div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th><th>' + esc(t('bankStatus')) + '</th><th>' + esc(t('w9')) + '</th><th>' + esc(t('financeDecision')) + '</th><th></th></tr></thead><tbody>' +
-    D.map(function (d) { return '<tr class="clickable" data-key="' + esc(d.key) + '" data-tab="banking"><td>' + driverCell(d) + '</td><td>' + esc(d.phone) + '</td><td>' + bankPill(d) + '</td><td>' + esc(d.w9 ? t('yes') : t('no')) + '</td><td>' + esc(d.finance || t('none')) + (d.financeReason ? ' <small>' + esc(d.financeReason) + '</small>' : '') + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="banking">' + esc(t('view')) + '</button></td></tr>'; }).join('') + '</tbody></table></div></div>';
+    D.map(function (d) { return '<tr class="clickable" data-key="' + esc(d.key) + '" data-tab="banking"><td>' + driverCell(d) + '</td><td>' + esc(d.phone) + '</td><td>' + bankPill(d) + '</td><td>' + esc(d.w9 ? t('yes') : t('no')) + '</td><td>' + esc(d.finance || t('none')) + (d.financeReason ? ' <small>' + esc(d.financeReason) + '</small>' : '') + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="banking">' + esc(t('view')) + '</button></td></tr>'; }).join('') + '</tbody></table>' + pager(DB.length, pageBanking) + '</div>';
+  bindPager(pageBanking);
 }
 
 /* ---------- Phase D/E read-only ---------- */
