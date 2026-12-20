@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEL Admin Center · 正式环境 (v243-d1)</title>
+  <title>DEL Admin Center · 正式环境 (v244-d1)</title>
   <meta name="robots" content="noindex, nofollow" />
-  <script src="config.js?v=243d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
+  <script src="config.js?v=244d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
   <style>
     :root {
       --navy: #173953;
@@ -198,6 +198,17 @@
     .b-yes { background: #dcfce7; color: #166534; }
     .b-no { background: #f1f5f9; color: #64748b; }
     .b-miss { background: var(--red-bg); color: var(--red); }
+    /* v244-d1：账单列 */
+    .bill-cell { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .bill-weeks { font-size: 11px; color: #64748b; }
+    .bills-summary { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .bills-summary .bs-card { flex: 1 1 140px; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+    .bills-summary .bs-label { font-size: 12px; color: #64748b; }
+    .bills-summary .bs-val { font-size: 18px; font-weight: 700; color: var(--navy); margin-top: 2px; }
+    .bills-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .bills-table th, .bills-table td { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+    .bills-table th:first-child, .bills-table td:first-child, .bills-table th:last-child, .bills-table td:last-child { text-align: left; }
+    .bills-wrap { overflow-x: auto; }
 
     /* Drawer */
     .drawer-backdrop {
@@ -439,6 +450,11 @@
                   <option value="FAY">FAY</option>
                   <option value="RDU">RDU</option>
                 </select>
+                <select id="billFilter" class="input select-sm" aria-label="账单筛选">
+                  <option value="ALL">全部账单</option>
+                  <option value="matched">账单已匹配</option>
+                  <option value="missing">账单缺失</option>
+                </select>
                 <button id="refreshDriversBtn" class="btn btn-outline btn-sm">刷新</button>
               </div>
               <div id="driverCountMeta" class="count-meta">显示 0 / 0 位司机</div>
@@ -451,6 +467,7 @@
                   <th data-i18n="colStatus">状态</th>
                   <th data-i18n="colOnboarding">入职</th>
                   <th data-i18n="colBankW9">银行 / W-9</th>
+                  <th data-i18n="colBills">账单</th>
                   <th data-i18n="colActions">快捷操作</th>
                 </tr>
               </thead>
@@ -541,6 +558,7 @@
         <button class="dtab active" data-dtab="profile">Profile 资料与驾照</button>
         <button class="dtab" data-dtab="bank">银行 / W-9</button>
         <button class="dtab" data-dtab="progress">Progress 4步进度</button>
+        <button class="dtab" data-dtab="bills">账单 / Bills</button>
         <button class="dtab" data-dtab="audit">Audit 操作记录</button>
       </div>
 
@@ -586,7 +604,7 @@
             <button id="saveProfileBtn" class="btn btn-primary btn-sm">保存修改</button>
           </div>
 
-          <!-- v243-d1：司机登录密码 -->
+          <!-- v244-d1：司机登录密码 -->
           <div id="drCredCard" class="cred-card"></div>
 
           <div class="section-title">驾照正反面（实时直读存储，点击放大）</div>
@@ -616,6 +634,11 @@
         <!-- PROGRESS TAB -->
         <div id="dtab-progress" class="hidden">
           <div id="progressSteps" class="step-list"></div>
+        </div>
+
+        <!-- v244-d1：BILLS TAB -->
+        <div id="dtab-bills" class="hidden">
+          <div id="drBills"></div>
         </div>
 
         <!-- AUDIT TAB -->
@@ -681,6 +704,7 @@
         colStatus: "状态",
         colOnboarding: "入职",
         colBankW9: "银行 / W-9",
+        colBills: "账单",
         colActions: "快捷操作",
       },
       en: {
@@ -707,6 +731,7 @@
         colStatus: "Status",
         colOnboarding: "Onboarding",
         colBankW9: "Bank & W-9",
+        colBills: "Bills",
         colActions: "Actions",
       }
     };
@@ -798,6 +823,13 @@
         if (dict[k]) el.textContent = dict[k];
       });
       $("langBtn").textContent = state.lang === "zh" ? "EN" : "中文";
+      if ($("billFilter")) {
+        const zh = state.lang === "zh";
+        const opts = $("billFilter").options;
+        opts[0].textContent = zh ? "全部账单" : "All bills";
+        opts[1].textContent = zh ? "账单已匹配" : "Bills matched";
+        opts[2].textContent = zh ? "账单缺失" : "Bills missing";
+      }
       renderDriversTable();
       if (state.activeDriverId && !$("drawerBackdrop").classList.contains("hidden")) {
         const cur = state.drivers.find(x => x.id === state.activeDriverId);
@@ -806,6 +838,9 @@
         if (bc) renderBankDetail(bc.d, bc.bd, bc.fresh, bc.failed);
         const cc = state.credCache;
         if (cc && cc.driverId === state.activeDriverId) renderCredCard(cc.driverId, cc.cred, false);
+        const bl = state.billsCache;
+        if (bl && bl.driverId === state.activeDriverId) renderBills(bl.bills, false);
+        else renderBills(null, false);
       }
     }
 
@@ -880,11 +915,14 @@
     function getFilteredDrivers() {
       const q = ($("driverSearch").value || "").trim().toLowerCase();
       const wh = $("whFilter").value || "ALL";
+      const bf = $("billFilter") ? ($("billFilter").value || "ALL") : "ALL";
       return state.drivers.filter(d => {
         if (state.kpiFilter === "active" && d.status !== "Active") return false;
         if (state.kpiFilter === "pending_review" && d.status !== "Pending Review") return false;
         if (state.kpiFilter === "missing_bank" && !isMissingBankInfo(d)) return false;
         if (wh !== "ALL" && d.warehouse !== wh) return false;
+        if (bf === "matched" && !hasBills(d)) return false;
+        if (bf === "missing" && hasBills(d)) return false;
         if (q) {
           const hay = `${d.id} ${d.full_name} ${d.phone} ${d.email}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -923,6 +961,60 @@
       return `<span class="badge ${cls}">${bankW9Label(kind)}</span>${last4}`;
     }
 
+    // v244-d1：账单匹配状态（列表只带 bill_weeks_count / has_bills，不含金额）
+    function billWeeks(d) {
+      const n = Number(d.bill_weeks_count);
+      return Number.isFinite(n) ? n : 0;
+    }
+    function hasBills(d) {
+      if (d.has_bills !== undefined && d.has_bills !== null) return Number(d.has_bills) === 1;
+      return billWeeks(d) > 0;
+    }
+    function billsCell(d) {
+      const zh = state.lang === "zh";
+      if (hasBills(d)) {
+        const n = billWeeks(d);
+        return `<span class="bill-cell"><span class="badge b-yes">${zh ? "已匹配" : "Matched"}</span>${n ? `<span class="bill-weeks">${n}${zh ? "周" : (n > 1 ? " wks" : " wk")}</span>` : ""}</span>`;
+      }
+      return `<span class="bill-cell"><span class="badge b-miss">${zh ? "缺失" : "Missing"}</span></span>`;
+    }
+    function fmtMoney(v) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00";
+    }
+    function fmtNum(v) {
+      const n = Number(v);
+      return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : "0";
+    }
+    function renderBills(bills, failed) {
+      const el = $("drBills");
+      if (!el) return;
+      const zh = state.lang === "zh";
+      if (failed) {
+        el.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 0;">${zh ? "周账单读取失败，请稍后重试" : "Failed to load weekly bills"}</div>`;
+        return;
+      }
+      if (!bills) {
+        el.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 0;">${zh ? "正在读取周账单…" : "Loading weekly bills…"}</div>`;
+        return;
+      }
+      if (!bills.length) {
+        el.innerHTML = `<div style="padding:18px 12px;border:1px dashed var(--border);border-radius:8px;text-align:center;color:#64748b;font-size:13px;"><span class="badge b-miss" style="margin-right:6px;">${zh ? "缺失" : "Missing"}</span>${zh ? "暂无已匹配的周账单记录" : "No matched weekly bills yet"}</div>`;
+        return;
+      }
+      const total = bills.reduce((a, b) => a + (Number(b.salary) || 0), 0);
+      const weeks = new Set(bills.map(b => b.week_label)).size;
+      const payLabel = (s) => String(s || "").trim() || "—";
+      el.innerHTML = `<div class="bills-summary">
+          <div class="bs-card"><div class="bs-label">${zh ? "已匹配账期" : "Matched weeks"}</div><div class="bs-val">${weeks}${zh ? " 周" : ""}</div></div>
+          <div class="bs-card"><div class="bs-label">${zh ? "累计总工资" : "Total salary"}</div><div class="bs-val">$${fmtMoney(total)}</div></div>
+        </div>
+        <div class="bills-wrap"><table class="bills-table">
+          <thead><tr><th>${zh ? "账期" : "Week"}</th><th>${zh ? "妥投" : "Delivered"}</th><th>Second Stop</th><th>${zh ? "罚款" : "Penalty"}</th><th>${zh ? "工资" : "Salary"}</th><th>${zh ? "付款状态" : "Payment"}</th></tr></thead>
+          <tbody>${bills.map(b => `<tr><td class="mono">${esc(b.week_label)}</td><td>${fmtNum(b.total_delivered)}</td><td>${fmtNum(b.second_stop)}</td><td>${fmtNum(b.penalty)}</td><td>$${fmtMoney(b.salary)}</td><td>${esc(payLabel(b.payment_status))}</td></tr>`).join("")}</tbody>
+        </table></div>`;
+    }
+
     function renderDriversTable() {
       const allRows = getFilteredDrivers();
       const totalPages = Math.max(1, Math.ceil(allRows.length / state.pageSize));
@@ -942,7 +1034,7 @@
       }
       const tbody = $("driversTbody");
       if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:28px;">${state.lang === "zh" ? "当前筛选下暂无司机记录" : "No drivers match the current filter"}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">${state.lang === "zh" ? "当前筛选下暂无司机记录" : "No drivers match the current filter"}</td></tr>`;
         return;
       }
       tbody.innerHTML = rows.map(d => {
@@ -962,6 +1054,7 @@
           <td>${statusBadge(d.status)}</td>
           <td>${onbHtml}</td>
           <td>${bankHtml}</td>
+          <td>${billsCell(d)}</td>
           <td>
             <button class="btn btn-sm ${btnCls} quick-status-btn" data-id="${esc(d.id)}" data-next="${isAct ? "Inactive" : "Active"}">${btnLabel}</button>
           </td>
@@ -985,7 +1078,7 @@
       showToast(`已更新为 ${nextStatus}（${data._clientMs}ms）`);
     }
 
-    // ===== v243-d1：司机登录密码（My Driver Center）卡片 =====
+    // ===== v244-d1：司机登录密码（My Driver Center）卡片 =====
     function credL() {
       const zh = state.lang === "zh";
       return zh ? {
@@ -1069,7 +1162,7 @@
       const clr = $("credClearBtn");
       if (clr) clr.onclick = () => { if (confirm(L.confirmClear)) submit({ clear: true }, L.cleared); };
     }
-    // ===== /v243-d1 =====
+    // ===== /v244-d1 =====
 
     function openDriverDrawer(driverId) {
       const t0 = performance.now();
@@ -1082,6 +1175,8 @@
       state.credReveal = false;
       state.credCache = null;
       renderCredCard(driverId, null, true);
+      state.billsCache = null;
+      renderBills(null, false);
       $("drBankDetail").innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 0;">${state.lang === "zh" ? "正在读取银行 / W-9 详情…" : "Loading Bank & W-9 details…"}</div>`;
       setDrawerTab("profile");
       $("drawerBackdrop").classList.remove("hidden");
@@ -1093,11 +1188,14 @@
         if (state.activeDriverId !== driverId) return;
         renderDrawerAudit(detail.audit_logs || []);
         if (detail.driver) renderBankDetail(d, detail.bank_details || null, detail.driver);
+        state.billsCache = { driverId, bills: Array.isArray(detail.weekly_bills) ? detail.weekly_bills : [] };
+        renderBills(state.billsCache.bills, false);
         state.credCache = { driverId, cred: detail.credential || { password_set: false, password: null, updated_at: null } };
         renderCredCard(driverId, state.credCache.cred, false);
       }).catch(() => {
         if (state.activeDriverId !== driverId) return;
         renderBankDetail(d, null, null, true);
+        renderBills(null, true);
         renderCredCard(driverId, { password_set: false, password: null, updated_at: null }, false);
       });
     }
@@ -1303,6 +1401,7 @@
       $("dtab-bank").classList.toggle("hidden", tab !== "bank");
       $("dtab-progress").classList.toggle("hidden", tab !== "progress");
       $("dtab-audit").classList.toggle("hidden", tab !== "audit");
+      $("dtab-bills").classList.toggle("hidden", tab !== "bills");
     }
 
     function openLightbox(title, url) {
@@ -1448,6 +1547,7 @@
 
     $("driverSearch").addEventListener("input", () => { state.page = 1; renderDriversTable(); });
     $("whFilter").addEventListener("change", () => { state.page = 1; renderDriversTable(); });
+    if ($("billFilter")) $("billFilter").addEventListener("change", () => { state.page = 1; renderDriversTable(); });
     $("refreshDriversBtn").addEventListener("click", () => loadDrivers().then(d => showToast(`已刷新（${d._clientMs}ms）`)));
     $("refreshMatchBtn").addEventListener("click", () => loadMatchQueue().then(() => showToast("待匹配队列已刷新")));
     $("refreshAuditBtn").addEventListener("click", () => loadAuditLogs().then(() => showToast("审计日志已刷新")));
