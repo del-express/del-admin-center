@@ -1,58 +1,1324 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b1b35%27/%3E%3Ctext x=%2732%27 y=%2742%27 font-family=%27Arial%27 font-size=%2724%27 font-style=%27italic%27 font-weight=%27bold%27 fill=%27%23ffffff%27 text-anchor=%27middle%27%3EDEL%3C/text%3E%3C/svg%3E">
-<title>DEL Admin Center · 测试环境</title>
-<link rel="stylesheet" href="styles.css?v=239p">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEL Admin Center · 正式环境 (v240-d1)</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <script src="config.js?v=240d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
+  <style>
+    :root {
+      --navy: #173953;
+      --navy-dark: #10293d;
+      --navy-soft: #225073;
+      --bg: #f3f6fa;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --green: #0f766e;
+      --green-bg: #ccfbf1;
+      --amber: #b45309;
+      --amber-bg: #fef3c7;
+      --blue: #1d4ed8;
+      --blue-bg: #dbeafe;
+      --red: #b91c1c;
+      --red-bg: #fee2e2;
+      --slate-bg: #e2e8f0;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    button, input, select { font-family: inherit; }
+    .hidden { display: none !important; }
+
+    /* Login */
+    .login-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #10293d 0%, #173953 55%, #23577d 100%);
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%; max-width: 400px; background: #fff; border-radius: 14px;
+      padding: 32px 28px; box-shadow: 0 20px 45px rgba(0,0,0,0.22);
+    }
+    .login-badge {
+      display: inline-block; background: #e0f2fe; color: #0369a1;
+      font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 12px;
+    }
+    .login-card h1 { margin: 0 0 6px; font-size: 22px; color: var(--navy); }
+    .login-card p { margin: 0 0 20px; font-size: 13px; color: var(--muted); }
+    .field-label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 6px; }
+    .input {
+      width: 100%; height: 40px; padding: 0 12px; border: 1px solid #cbd5e1;
+      border-radius: 8px; font-size: 14px; outline: none; background: #fff; color: var(--text);
+    }
+    .input:focus { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(23,57,83,0.12); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid transparent;
+      font-size: 13px; font-weight: 600; cursor: pointer; transition: background 0.12s, border-color 0.12s;
+      white-space: nowrap;
+    }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-primary:hover { background: var(--navy-dark); }
+    .btn-ghost { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.2); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.22); }
+    .btn-outline { background: #fff; color: #334155; border-color: #cbd5e1; }
+    .btn-outline:hover { background: #f8fafc; border-color: #94a3b8; }
+    .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+    .btn-success { background: #0f766e; color: #fff; }
+    .btn-success:hover { background: #115e59; }
+    .btn-danger-outline { background: #fff; color: var(--red); border-color: #fecaca; }
+    .btn-danger-outline:hover { background: #fef2f2; }
+    .err-msg { color: var(--red); font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+    /* App Shell */
+    .app-shell { display: flex; flex-direction: column; min-height: 100vh; }
+    .topbar {
+      height: 56px; background: var(--navy); color: #fff;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; position: sticky; top: 0; z-index: 30;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.14);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-logo {
+      width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.16);
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px;
+      letter-spacing: 0.5px;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
+    .pill-live {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(110,231,183,0.35);
+    }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
+
+    .body-wrap { display: flex; flex: 1; min-height: calc(100vh - 56px); }
+    .sidebar {
+      width: 212px; flex-shrink: 0; background: #fff; border-right: 1px solid var(--border);
+      padding: 14px 10px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .nav-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 12px; border-radius: 8px; border: none; background: transparent;
+      color: #334155; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; width: 100%;
+    }
+    .nav-item:hover { background: #f1f5f9; }
+    .nav-item.active { background: #e8f1f8; color: var(--navy); }
+    .nav-badge {
+      font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+      background: #fee2e2; color: var(--red);
+    }
+    .sidebar-foot {
+      margin-top: auto; padding: 12px; border-radius: 8px; background: #f8fafc;
+      border: 1px solid var(--border); font-size: 11.5px; color: var(--muted); line-height: 1.5;
+    }
+
+    .main { flex: 1; min-width: 0; padding: 20px 24px 36px; }
+    .page-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .page-head h2 { margin: 0; font-size: 20px; font-weight: 700; color: var(--text); }
+    .page-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; cursor: pointer; text-align: left; box-shadow: var(--shadow);
+      transition: border-color 0.12s, transform 0.1s;
+    }
+    .kpi-card:hover { border-color: #94a3b8; transform: translateY(-1px); }
+    .kpi-card.active { border-color: var(--navy); background: #f4f8fc; }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .kpi-val { font-size: 26px; font-weight: 800; color: var(--text); margin-top: 4px; line-height: 1.1; }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.amber { color: var(--amber); }
+    .kpi-val.red { color: var(--red); }
+
+    /* Toolbar & Table */
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow); overflow: hidden;
+    }
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .toolbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1; min-width: 240px; }
+    .search-input { width: 280px; max-width: 100%; height: 36px; }
+    .select-sm { height: 36px; width: auto; min-width: 116px; }
+    .count-meta { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left; font-size: 11.5px; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.4px;
+      padding: 10px 14px; background: #f8fafc; border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 14px; border-bottom: 1px solid #f1f5f9; font-size: 13.5px; vertical-align: middle;
+    }
+    tbody tr { cursor: pointer; transition: background 0.08s; }
+    tbody tr:hover { background: #f8fbff; }
+    .driver-name { font-weight: 700; color: var(--text); }
+    .driver-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; white-space: nowrap;
+    }
+    .b-active { background: var(--green-bg); color: var(--green); }
+    .b-pending { background: var(--amber-bg); color: var(--amber); }
+    .b-onboarding { background: var(--blue-bg); color: var(--blue); }
+    .b-inactive { background: var(--slate-bg); color: #475569; }
+    .b-yes { background: #dcfce7; color: #166534; }
+    .b-no { background: #f1f5f9; color: #64748b; }
+    .b-miss { background: var(--red-bg); color: var(--red); }
+
+    /* Drawer */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 50;
+      display: flex; justify-content: flex-end;
+    }
+    .drawer {
+      width: 560px; max-width: 100vw; height: 100vh; background: #fff;
+      display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(15,23,42,0.18);
+    }
+    .drawer-head {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: #f8fafc;
+    }
+    .drawer-tabs {
+      display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--border); background: #fff;
+    }
+    .dtab {
+      padding: 11px 14px; font-size: 13px; font-weight: 600; color: var(--muted);
+      background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer;
+    }
+    .dtab.active { color: var(--navy); border-bottom-color: var(--navy); }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 18px 20px 28px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .section-title { font-size: 13px; font-weight: 700; color: var(--navy); margin: 16px 0 10px; }
+
+    /* DL Photos */
+    .dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .dl-card {
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #f8fafc;
+    }
+    .dl-card-head {
+      padding: 7px 10px; font-size: 12px; font-weight: 700; color: #334155;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border); background: #fff;
+    }
+    .dl-card-head a { color: var(--navy); font-size: 11.5px; text-decoration: none; }
+    .dl-card-head a:hover { text-decoration: underline; }
+    .dl-img-wrap {
+      height: 156px; display: flex; align-items: center; justify-content: center;
+      background: #eef2f6; cursor: zoom-in; overflow: hidden;
+    }
+    .dl-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .dl-empty { font-size: 12px; color: var(--muted); }
+
+    /* Progress Steps */
+    .step-list { display: flex; flex-direction: column; gap: 10px; }
+    .step-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: #fff;
+    }
+    .step-left { display: flex; align-items: center; gap: 10px; }
+    .step-num {
+      width: 26px; height: 26px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 800; background: #e2e8f0; color: #475569;
+    }
+    .step-num.done { background: var(--green); color: #fff; }
+
+    /* Overview Cards */
+    .ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .ov-card {
+      background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; box-shadow: var(--shadow);
+    }
+    .ov-card h3 { margin: 0 0 8px; font-size: 14px; color: var(--navy); }
+    .ov-card p { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .code-box {
+      background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      white-space: pre-wrap; word-break: break-word; margin-top: 10px;
+    }
+
+    /* Lightbox & Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); z-index: 80;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .lightbox-box {
+      background: #fff; border-radius: 12px; max-width: 760px; width: 100%; overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+    }
+    .lightbox-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; font-weight: 700;
+    }
+    .lightbox-body { padding: 16px; background: #0f172a; display: flex; justify-content: center; }
+    .lightbox-body img { max-width: 100%; max-height: 70vh; border-radius: 8px; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 90;
+      background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+
+    /* Match controls */
+    .match-box { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .match-filter { width: 130px; height: 30px; font-size: 12px; padding: 0 8px; }
+    .match-select { width: 210px; height: 30px; font-size: 12px; padding: 0 6px; }
+
+    @media (max-width: 1080px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .ov-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      .sidebar { width: 170px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .form-grid, .dl-grid { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 <body>
+  <!-- LOGIN VIEW -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="login-badge">DEL Core v2 · Cloudflare D1 毫秒级预览</div>
+      <h1 data-i18n="loginTitle">DEL Admin Center v2</h1>
+      <p data-i18n="loginSub">零 Google Sheets 等待 · 全链路毫秒级统一主后端</p>
+      <form id="loginForm">
+        <label class="field-label" for="passInput" data-i18n="passLabel">管理员口令</label>
+        <input id="passInput" class="input" type="password" autocomplete="current-password" placeholder="请输入管理员口令" required />
+        <button id="loginBtn" type="submit" class="btn btn-primary" style="width:100%;margin-top:14px;height:40px;" data-i18n="loginBtn">登录管理后台</button>
+        <div id="loginErr" class="err-msg"></div>
+      </form>
+    </div>
+  </div>
 
-<section id="loginView" class="login-wrap" hidden>
-  <form id="loginForm" class="login-card" autocomplete="off">
-    <div class="brand login-brand"><span class="logo">DEL</span><b>Admin Center</b></div>
-    <h2 data-i18n="loginTitle">管理员登录</h2>
-    <p class="muted" data-i18n="loginHint">选择或输入管理员名称，再输入共用的测试密码。操作日志会记录是哪位管理员做的修改。</p>
-    <label for="adminName" data-i18n="adminName">管理员名称</label>
-    <input id="adminName" list="adminNames" maxlength="40" required autocomplete="username" placeholder="Caker / Admin1">
-    <datalist id="adminNames"><option value="Caker"></option><option value="Admin1"></option><option value="Admin2"></option></datalist>
-    <label for="pw" data-i18n="password">测试密码</label>
-    <input id="pw" type="password" autocomplete="current-password" required>
-    <div id="loginErr" class="note red" role="alert" hidden></div>
-    <button class="primary block" type="submit" id="loginBtn" data-i18n="login">登录</button>
-    <div class="line"><span class="pill orange" data-i18n="testEnv">测试环境 · 仅虚构数据</span><span class="grow"></span><button class="link" type="button" id="langBtnLogin">English</button></div>
-  </form>
-</section>
+  <!-- APP SHELL -->
+  <div id="appView" class="app-shell hidden">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">DEL</div>
+        <div class="brand-title">DEL Admin Center v2</div>
+        <span id="latencyBadge" class="pill-live">API --ms</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="exportCsvBtn" class="btn btn-ghost btn-sm" data-i18n="exportCsv">一键导出 CSV</button>
+        <button id="backupBtn" class="btn btn-ghost btn-sm" data-i18n="backupStatus">备份状态</button>
+        <button id="langBtn" class="btn btn-ghost btn-sm">EN</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-sm" data-i18n="logout">退出</button>
+      </div>
+    </header>
 
-<aside id="side" hidden>
-  <div class="brand"><span class="logo">DEL</span><b>Admin Center</b></div>
-  <nav class="side-nav" id="sideNav"></nav>
-  <div style="min-height:24px"></div>
-  <div class="user"><span class="avatar" id="sideAvatar">A</span><div class="grow"><span id="sideAdminName">—</span><small id="sideAdminRole"></small></div><button id="logoutBtn" data-i18n-title="signOut" title="Sign Out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="signout-text" data-i18n="signOut">Sign Out</span></button></div>
-</aside>
-<div id="sideMask" class="side-mask" hidden></div>
+    <div class="body-wrap">
+      <aside class="sidebar">
+        <button class="nav-item" data-nav="overview"><span data-i18n="navOverview">运营概览</span></button>
+        <button class="nav-item active" data-nav="drivers"><span data-i18n="navDrivers">全部司机</span></button>
+        <button class="nav-item" data-nav="onboarding"><span data-i18n="navOnboarding">入职审核</span></button>
+        <button class="nav-item" data-nav="bank"><span data-i18n="navBank">银行与 W-9</span></button>
+        <button class="nav-item" data-nav="match">
+          <span data-i18n="navMatch">档案匹配</span>
+          <span id="navMatchBadge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-nav="audit"><span data-i18n="navAudit">审计日志</span></button>
 
-<main id="appView" hidden>
-  <header id="head">
-    <button class="plain" id="menuToggle" aria-label="切换菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
-    <span class="wide" data-i18n="crumb">FAY 仓库　 / </span><strong id="crumbPage">Dashboard</strong>
-    <span class="grow"></span>
-    <span class="muted small" id="loadedAt"></span>
-    <button class="plain" id="reloadBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 0116-4l2 3m0-6v6h-6M21 14a9 9 0 01-16 4l-2-3m0 6v-6h6"/></svg><span data-i18n="reload">刷新数据</span></button>
-    <span class="pill orange" data-i18n="testShort">测试环境</span>
-    <button class="plain" id="langBtn">English</button>
-  </header>
-  <div class="wrap" id="page"></div>
-</main>
+        <div class="sidebar-foot">
+          <div><strong style="color:var(--navy)">存储引擎</strong></div>
+          <div>主库：Cloudflare D1</div>
+          <div id="storageInfo">证件：检测中...</div>
+          <div>备份：Sheets 单向异步</div>
+        </div>
+      </aside>
 
-<div id="modal"></div>
-<div id="modalBox"></div>
-<div id="toastBox"></div>
+      <main class="main">
+        <!-- OVERVIEW TAB -->
+        <section id="sec-overview" class="hidden">
+          <div class="page-head">
+            <div>
+              <h2 data-i18n="navOverview">运营概览与备份中心</h2>
+              <div class="page-sub">Cloudflare D1 唯一主库 · Google Sheets 退为后台异步备份</div>
+            </div>
+          </div>
+          <div class="ov-grid">
+            <div class="ov-card">
+              <h3>D1 主库实时状态</h3>
+              <p id="ovDbDesc">全表读取、状态变更与档案匹配均走 D1 原子 SQL，告别 Google Sheets 卡顿。</p>
+              <button id="ovRefreshBtn" class="btn btn-outline btn-sm">立即刷新测速</button>
+            </div>
+            <div class="ov-card">
+              <h3>Google Sheets 自动备份</h3>
+              <p>支持 Cron 每小时自动单向备份，或随时点击下方按钮触发同步（当前预览站仅执行 Dry-Run，不触碰正式表）。</p>
+              <button id="runBackupBtn" class="btn btn-primary btn-sm">立即同步到 Sheets (Dry-Run)</button>
+            </div>
+            <div class="ov-card">
+              <h3>新司机实时上传驾照测速</h3>
+              <p>模拟新司机在 Driver Center 提交入职并上传驾照正反面，验证写入后管理后台毫秒级立即可见。</p>
+              
+            </div>
+          </div>
+          <div id="ovOutputWrap" class="card hidden" style="padding:16px;">
+            <strong style="font-size:13px;color:var(--navy);">执行结果</strong>
+            <div id="ovOutput" class="code-box"></div>
+          </div>
+        </section>
 
-<script src="config.js?v=239p"></script>
-<script src="i18n.js?v=239p"></script>
-<script src="app.js?v=239p"></script>
+        <!-- DRIVERS / ONBOARDING / BANK TAB -->
+        <section id="sec-drivers">
+          <div class="page-head">
+            <div>
+              <h2 id="driversTitle">全部司机</h2>
+              <div id="driversSub" class="page-sub">每张 KPI 卡片数字与点击筛选行数 100% 一致</div>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="kpiGrid">
+            <button class="kpi-card active" data-kpi="all">
+              <div class="kpi-label" data-i18n="kpiTotal">总人数</div>
+              <div class="kpi-val" id="kpi-total">-</div>
+            </button>
+            <button class="kpi-card" data-kpi="active">
+              <div class="kpi-label" data-i18n="kpiActive">在职 Active</div>
+              <div class="kpi-val green" id="kpi-active">-</div>
+            </button>
+            <button class="kpi-card" data-kpi="pending_review">
+              <div class="kpi-label" data-i18n="kpiPending">待审核</div>
+              <div class="kpi-val amber" id="kpi-pending">-</div>
+            </button>
+            <button class="kpi-card" data-kpi="missing_bank">
+              <div class="kpi-label" data-i18n="kpiMissingBank">缺银行</div>
+              <div class="kpi-val red" id="kpi-missing-bank">-</div>
+            </button>
+            <button class="kpi-card" data-kpi="match_queue">
+              <div class="kpi-label" data-i18n="kpiMatch">待匹配</div>
+              <div class="kpi-val amber" id="kpi-match">-</div>
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <input id="driverSearch" class="input search-input" type="search" placeholder="搜索姓名 / 手机号 / 司机 ID..." />
+                <select id="whFilter" class="input select-sm">
+                  <option value="ALL">全部仓库</option>
+                  <option value="FAY">FAY</option>
+                  <option value="RDU">RDU</option>
+                </select>
+                <button id="refreshDriversBtn" class="btn btn-outline btn-sm">刷新</button>
+              </div>
+              <div id="driverCountMeta" class="count-meta">显示 0 / 0 位司机</div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>司机</th>
+                  <th>手机号</th>
+                  <th>状态</th>
+                  <th>入职</th>
+                  <th>银行</th>
+                  <th>W-9</th>
+                  <th>快捷操作</th>
+                </tr>
+              </thead>
+              <tbody id="driversTbody"></tbody>
+          </table>
+        </div>
+        <div id="driversPager" style="display:flex;align-items:center;justify-content:space-between;padding:10px 4px 2px;font-size:13px;color:#475569;"></div>
+        </section>
+
+        <!-- MATCH QUEUE TAB -->
+        <section id="sec-match" class="hidden">
+          <div class="page-head">
+            <div>
+              <h2>档案匹配队列</h2>
+              <div class="page-sub">搜索姓名 / 手机号 / 司机 ID 下拉配对，单次 D1 事务毫秒完成</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <input id="matchSearch" class="input search-input" type="search" placeholder="筛选待匹配姓名 / 手机号 / 原因..." />
+                <button id="refreshMatchBtn" class="btn btn-outline btn-sm">刷新</button>
+              </div>
+              <div id="matchCountMeta" class="count-meta">待匹配 0 条</div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>队列 ID / 来源</th>
+                  <th>提交信息</th>
+                  <th>冲突原因</th>
+                  <th>匹配目标司机（搜姓名/手机/ID）</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="matchTbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- AUDIT LOGS TAB -->
+        <section id="sec-audit" class="hidden">
+          <div class="page-head">
+            <div>
+              <h2>审计日志</h2>
+              <div class="page-sub">每次状态切换、手机号修改、档案匹配与备份自动落库追溯</div>
+            </div>
+            <button id="refreshAuditBtn" class="btn btn-outline btn-sm">刷新日志</button>
+          </div>
+          <div class="card">
+            <table>
+              <thead>
+                <tr>
+                  <th>时间 (EST)</th>
+                  <th>司机 ID</th>
+                  <th>动作</th>
+                  <th>详情</th>
+                  <th>操作人</th>
+                </tr>
+              </thead>
+              <tbody id="auditTbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- DRIVER DETAIL DRAWER -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden">
+    <div class="drawer" role="dialog" aria-modal="true">
+      <div class="drawer-head">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong id="drName" style="font-size:17px;">-</strong>
+            <span id="drStatusBadge" class="badge">-</span>
+            <span id="drOpenMs" style="font-size:11px;color:var(--muted);"></span>
+          </div>
+          <div id="drIdSub" style="font-size:12px;color:var(--muted);margin-top:2px;">-</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="drToggleStatusBtn" class="btn btn-sm btn-outline">-</button>
+          <button id="drCloseBtn" class="btn btn-sm btn-outline" aria-label="关闭">✕</button>
+        </div>
+      </div>
+
+      <div class="drawer-tabs">
+        <button class="dtab active" data-dtab="profile">Profile 资料与驾照</button>
+        <button class="dtab" data-dtab="progress">Progress 4步进度</button>
+        <button class="dtab" data-dtab="audit">Audit 操作记录</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- PROFILE TAB -->
+        <div id="dtab-profile">
+          <div class="form-grid">
+            <div>
+              <label class="field-label">姓名 Full Name</label>
+              <input id="editName" class="input" />
+            </div>
+            <div>
+              <label class="field-label">手机号 Phone</label>
+              <input id="editPhone" class="input mono" />
+            </div>
+            <div>
+              <label class="field-label">邮箱 Email</label>
+              <input id="editEmail" class="input" />
+            </div>
+            <div>
+              <label class="field-label">仓库 Warehouse</label>
+              <select id="editWarehouse" class="input">
+                <option value="FAY">FAY</option>
+                <option value="RDU">RDU</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">状态 Status</label>
+              <select id="editStatus" class="input">
+                <option value="Active">Active（在职）</option>
+                <option value="Pending Review">Pending Review（待审核）</option>
+                <option value="Onboarding">Onboarding（入职中）</option>
+                <option value="Inactive">Inactive（已停用）</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">驾照有效期 DL Exp</label>
+              <input id="editDlExp" class="input mono" placeholder="YYYY-MM-DD" />
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--border);">
+            <div id="drBankSummary" style="font-size:12.5px;color:#334155;"></div>
+            <button id="saveProfileBtn" class="btn btn-primary btn-sm">保存修改</button>
+          </div>
+
+          <div class="section-title">驾照正反面（实时直读存储，点击放大）</div>
+          <div class="dl-grid">
+            <div class="dl-card">
+              <div class="dl-card-head">
+                <span>驾照正面 DL Front</span>
+                <a id="dlFrontLink" href="#" target="_blank" rel="noopener" class="hidden">打开原图</a>
+              </div>
+              <div id="dlFrontWrap" class="dl-img-wrap"><span class="dl-empty">未上传</span></div>
+            </div>
+            <div class="dl-card">
+              <div class="dl-card-head">
+                <span>驾照反面 DL Back</span>
+                <a id="dlBackLink" href="#" target="_blank" rel="noopener" class="hidden">打开原图</a>
+              </div>
+              <div id="dlBackWrap" class="dl-img-wrap"><span class="dl-empty">未上传</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PROGRESS TAB -->
+        <div id="dtab-progress" class="hidden">
+          <div id="progressSteps" class="step-list"></div>
+        </div>
+
+        <!-- AUDIT TAB -->
+        <div id="dtab-audit" class="hidden">
+          <div id="drAuditList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX -->
+  <div id="lightbox" class="modal-backdrop hidden">
+    <div class="lightbox-box">
+      <div class="lightbox-head">
+        <span id="lightboxTitle">驾照预览</span>
+        <button id="lightboxClose" class="btn btn-sm btn-outline">关闭</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" src="" alt="Driver License" />
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const state = {
+      lang: "zh",
+      nav: "drivers",
+      kpiFilter: "all",
+      page: 1,
+      pageSize: 30,
+      drivers: [],
+      kpi: { total: 0, active: 0, pending_review: 0, missing_bank: 0, pending_match: 0 },
+      matchQueue: [],
+      auditLogs: [],
+      activeDriverId: null,
+      storageBackend: "kv",
+    };
+
+    const I18N = {
+      zh: {
+        loginTitle: "DEL Admin Center v2",
+        loginSub: "零 Google Sheets 等待 · 全链路毫秒级统一主后端",
+        passLabel: "管理员口令",
+        loginBtn: "登录管理后台",
+        exportCsv: "一键导出 CSV",
+        backupStatus: "备份状态",
+        logout: "退出",
+        navOverview: "运营概览",
+        navDrivers: "全部司机",
+        navOnboarding: "入职审核",
+        navBank: "银行与 W-9",
+        navMatch: "档案匹配",
+        navAudit: "审计日志",
+        kpiTotal: "总人数",
+        kpiActive: "在职 Active",
+        kpiPending: "待审核",
+        kpiMissingBank: "缺银行",
+        kpiMatch: "待匹配",
+      },
+      en: {
+        loginTitle: "DEL Admin Center v2",
+        loginSub: "Zero Google Sheets Wait · Millisecond D1 Unified Backend",
+        passLabel: "Admin Passphrase",
+        loginBtn: "Sign In",
+        exportCsv: "Export CSV",
+        backupStatus: "Backup",
+        logout: "Sign Out",
+        navOverview: "Overview",
+        navDrivers: "All Drivers",
+        navOnboarding: "Onboarding",
+        navBank: "Bank & W-9",
+        navMatch: "Profile Match",
+        navAudit: "Audit Logs",
+        kpiTotal: "Total",
+        kpiActive: "Active",
+        kpiPending: "Pending Review",
+        kpiMissingBank: "Missing Bank",
+        kpiMatch: "Match Queue",
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.add("hidden"), 2600);
+    }
+
+    function fmtEst(iso) {
+      if (!iso) return "-";
+      try {
+        return new Date(iso).toLocaleString("zh-CN", {
+          timeZone: "America/New_York", month: "2-digit", day: "2-digit",
+          hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+        });
+      } catch { return iso; }
+    }
+
+    function statusBadge(st) {
+      const map = {
+        "Active": ["b-active", state.lang === "zh" ? "在职 Active" : "Active"],
+        "Pending Review": ["b-pending", state.lang === "zh" ? "待审核" : "Pending Review"],
+        "Onboarding": ["b-onboarding", state.lang === "zh" ? "入职中" : "Onboarding"],
+        "Inactive": ["b-inactive", state.lang === "zh" ? "已停用" : "Inactive"],
+      };
+      const [cls, label] = map[st] || ["b-inactive", st];
+      return `<span class="badge ${cls}">${esc(label)}</span>`;
+    }
+
+    const API_BASE = (window.DEL_ADMIN_CONFIG && window.DEL_ADMIN_CONFIG.API_BASE) ? String(window.DEL_ADMIN_CONFIG.API_BASE).replace(/\/+$/, "") : "";
+    const TOKEN_KEY = "del_admin_prod_token_v240";
+    const docBlobCache = new Map();
+    function getToken() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } }
+    function setToken(t) { try { if (t) sessionStorage.setItem(TOKEN_KEY, t); else sessionStorage.removeItem(TOKEN_KEY); } catch {} }
+    function apiUrl(path) { return API_BASE + path; }
+    function authHeaders(extra = {}) {
+      const t = getToken();
+      return t ? { Authorization: "Bearer " + t, ...extra } : { ...extra };
+    }
+
+    async function api(path, opts = {}) {
+      const t0 = performance.now();
+      const headers = authHeaders({ "Content-Type": "application/json", ...(opts.headers || {}) });
+      const res = await fetch(apiUrl(path), {
+        credentials: API_BASE ? "omit" : "include",
+        ...opts,
+        headers,
+      });
+      const dt = Math.round(performance.now() - t0);
+      $("latencyBadge").textContent = `API ${dt}ms`;
+      if (res.status === 401) {
+        setToken("");
+        showLogin();
+        throw new Error("Unauthorized");
+      }
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || "Request failed");
+      }
+      data._clientMs = dt;
+      return data;
+    }
+
+    async function fetchDocBlobUrl(key) {
+      if (!key) return "";
+      if (docBlobCache.has(key)) return docBlobCache.get(key);
+      const res = await fetch(apiUrl("/api/admin/docs/" + encodeURIComponent(key)), {
+        credentials: API_BASE ? "omit" : "include",
+        headers: authHeaders(),
+      });
+      if (!res.ok) return "";
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      docBlobCache.set(key, objUrl);
+      return objUrl;
+    }
+
+    function applyLang() {
+      const dict = I18N[state.lang];
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const k = el.getAttribute("data-i18n");
+        if (dict[k]) el.textContent = dict[k];
+      });
+      $("langBtn").textContent = state.lang === "zh" ? "EN" : "中文";
+      renderDriversTable();
+    }
+
+    function showLogin() {
+      $("loginView").classList.remove("hidden");
+      $("appView").classList.add("hidden");
+    }
+
+    function showApp() {
+      $("loginView").classList.add("hidden");
+      $("appView").classList.remove("hidden");
+    }
+
+    function setNav(nav) {
+      state.nav = nav;
+      document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.nav === nav));
+      $("sec-overview").classList.toggle("hidden", nav !== "overview");
+      $("sec-drivers").classList.toggle("hidden", !(nav === "drivers" || nav === "onboarding" || nav === "bank"));
+      $("sec-match").classList.toggle("hidden", nav !== "match");
+      $("sec-audit").classList.toggle("hidden", nav !== "audit");
+
+      if (nav === "drivers") {
+        $("driversTitle").textContent = state.lang === "zh" ? "全部司机" : "All Drivers";
+        if (!["all", "active", "pending_review", "missing_bank"].includes(state.kpiFilter)) state.kpiFilter = "all";
+        updateKpiHighlight();
+        renderDriversTable();
+      } else if (nav === "onboarding") {
+        $("driversTitle").textContent = state.lang === "zh" ? "入职审核" : "Onboarding Review";
+        state.kpiFilter = "pending_review";
+        updateKpiHighlight();
+        renderDriversTable();
+      } else if (nav === "bank") {
+        $("driversTitle").textContent = state.lang === "zh" ? "银行与 W-9" : "Bank & W-9";
+        state.kpiFilter = "missing_bank";
+        updateKpiHighlight();
+        renderDriversTable();
+      } else if (nav === "match") {
+        loadMatchQueue();
+      } else if (nav === "audit") {
+        loadAuditLogs();
+      }
+    }
+
+    function updateKpiHighlight() {
+      document.querySelectorAll(".kpi-card").forEach(c => {
+        c.classList.toggle("active", c.dataset.kpi === state.kpiFilter);
+      });
+    }
+
+    async function loadDrivers() {
+      const data = await api("/api/admin/drivers");
+      state.drivers = data.drivers || [];
+      state.kpi = data.kpi || state.kpi;
+      state.storageBackend = data.storage_backend || "kv";
+      $("storageInfo").textContent = state.storageBackend === "r2"
+        ? "证件：Cloudflare R2"
+        : "证件：KV 预览（R2 就绪）";
+      $("kpi-total").textContent = state.kpi.total;
+      $("kpi-active").textContent = state.kpi.active;
+      $("kpi-pending").textContent = state.kpi.pending_review;
+      $("kpi-missing-bank").textContent = state.kpi.missing_bank;
+      $("kpi-match").textContent = state.kpi.pending_match;
+
+      const badge = $("navMatchBadge");
+      badge.textContent = state.kpi.pending_match;
+      badge.classList.toggle("hidden", !state.kpi.pending_match);
+
+      renderDriversTable();
+      return data;
+    }
+
+    function getFilteredDrivers() {
+      const q = ($("driverSearch").value || "").trim().toLowerCase();
+      const wh = $("whFilter").value || "ALL";
+      return state.drivers.filter(d => {
+        if (state.kpiFilter === "active" && d.status !== "Active") return false;
+        if (state.kpiFilter === "pending_review" && d.status !== "Pending Review") return false;
+        if (state.kpiFilter === "missing_bank" && d.bank_status === "Submitted") return false;
+        if (wh !== "ALL" && d.warehouse !== wh) return false;
+        if (q) {
+          const hay = `${d.id} ${d.full_name} ${d.phone} ${d.email}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderDriversTable() {
+      const allRows = getFilteredDrivers();
+      const totalPages = Math.max(1, Math.ceil(allRows.length / state.pageSize));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+      const start = (state.page - 1) * state.pageSize;
+      const rows = allRows.slice(start, start + state.pageSize);
+      $("driverCountMeta").textContent = `显示 ${allRows.length} / ${state.drivers.length} 位司机`;
+      const pager = $("driversPager");
+      if (pager) {
+        pager.innerHTML = allRows.length > state.pageSize
+          ? `<span>第 ${state.page} / ${totalPages} 页（共 ${allRows.length} 条）</span><span style="display:flex;gap:8px;"><button class="btn btn-sm btn-outline" id="pgPrev" ${state.page <= 1 ? "disabled" : ""}>上一页</button><button class="btn btn-sm btn-outline" id="pgNext" ${state.page >= totalPages ? "disabled" : ""}>下一页</button></span>`
+          : `<span>共 ${allRows.length} 条记录</span><span></span>`;
+        const prev = $("pgPrev"), next = $("pgNext");
+        if (prev) prev.onclick = () => { state.page--; renderDriversTable(); };
+        if (next) next.onclick = () => { state.page++; renderDriversTable(); };
+      }
+      const tbody = $("driversTbody");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">当前筛选下暂无司机记录</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(d => {
+        const isAct = d.status === "Active";
+        const bankHtml = d.bank_status === "Submitted"
+          ? `<span class="badge b-yes">已提交</span> ${d.bank_last4 ? `<span class="mono" style="margin-left:4px;color:#334155;">•••• ${esc(d.bank_last4)}</span>` : ""}`
+          : `<span class="badge b-miss">未提交</span>`;
+        const w9Html = d.w9_on_file ? `<span class="badge b-yes">是</span>` : `<span class="badge b-no">否</span>`;
+        const onbHtml = d.onboarding_status === "Submitted"
+          ? `<span class="badge b-yes">已提交</span>`
+          : `<span class="badge b-no">未提交</span>`;
+        const btnCls = isAct ? "btn-danger-outline" : "btn-success";
+        const btnLabel = isAct ? "停用" : "激活";
+        return `<tr data-driver-id="${esc(d.id)}">
+          <td>
+            <div class="driver-name">${esc(d.full_name)}</div>
+            <div class="driver-meta mono">${esc(d.id)} · ${esc(d.warehouse)}</div>
+          </td>
+          <td class="mono">${esc(d.phone)}</td>
+          <td>${statusBadge(d.status)}</td>
+          <td>${onbHtml}</td>
+          <td>${bankHtml}</td>
+          <td>${w9Html}</td>
+          <td>
+            <button class="btn btn-sm ${btnCls} quick-status-btn" data-id="${esc(d.id)}" data-next="${isAct ? "Inactive" : "Active"}">${btnLabel}</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function toggleDriverStatus(driverId, nextStatus) {
+      const data = await api(`/api/admin/drivers/${encodeURIComponent(driverId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: nextStatus,
+          manual_status_override: nextStatus === "Inactive" ? 1 : 0,
+        }),
+      });
+      await loadDrivers();
+      if (state.activeDriverId === driverId) {
+        const updated = state.drivers.find(x => x.id === driverId);
+        if (updated) renderDrawerContent(updated);
+      }
+      showToast(`已更新为 ${nextStatus}（${data._clientMs}ms）`);
+    }
+
+    function openDriverDrawer(driverId) {
+      const t0 = performance.now();
+      const d = state.drivers.find(x => x.id === driverId);
+      if (!d) return;
+      state.activeDriverId = driverId;
+      renderDrawerContent(d);
+      setDrawerTab("profile");
+      $("drawerBackdrop").classList.remove("hidden");
+      const openMs = Math.max(1, Math.round(performance.now() - t0));
+      $("drOpenMs").textContent = `秒开 ${openMs}ms`;
+
+      // Silently fetch latest audit logs for this driver without showing any spinner
+      api(`/api/admin/drivers/${encodeURIComponent(driverId)}`).then(detail => {
+        if (state.activeDriverId !== driverId) return;
+        renderDrawerAudit(detail.audit_logs || []);
+      }).catch(() => {});
+    }
+
+    function renderDrawerContent(d) {
+      $("drName").textContent = d.full_name;
+      $("drIdSub").textContent = `${d.id} · ${d.warehouse} · 更新于 ${fmtEst(d.updated_at)}`;
+      $("drStatusBadge").outerHTML = `<span id="drStatusBadge" class="badge ${d.status === "Active" ? "b-active" : d.status === "Pending Review" ? "b-pending" : d.status === "Onboarding" ? "b-onboarding" : "b-inactive"}">${esc(d.status)}</span>`;
+
+      const tBtn = $("drToggleStatusBtn");
+      const isAct = d.status === "Active";
+      tBtn.textContent = isAct ? "停用司机" : "一键激活";
+      tBtn.className = `btn btn-sm ${isAct ? "btn-danger-outline" : "btn-success"}`;
+      tBtn.onclick = () => toggleDriverStatus(d.id, isAct ? "Inactive" : "Active");
+
+      $("editName").value = d.full_name || "";
+      $("editPhone").value = d.phone || "";
+      $("editEmail").value = d.email || "";
+      $("editWarehouse").value = d.warehouse || "FAY";
+      $("editStatus").value = d.status || "Onboarding";
+      $("editDlExp").value = d.dl_exp || "";
+
+      $("drBankSummary").innerHTML = d.bank_status === "Submitted"
+        ? `银行：<strong>已提交</strong> ${d.bank_last4 ? `(•••• ${esc(d.bank_last4)})` : ""} · W-9：<strong>${d.w9_on_file ? "已提交" : "未提交"}</strong>`
+        : `银行：<strong style="color:var(--red)">未提交</strong> · W-9：<strong>${d.w9_on_file ? "已提交" : "未提交"}</strong>`;
+
+      renderDlCard("Front", d.dl_front_key, d.dl_front_large_key || d.dl_front_key, "驾照正面 DL Front");
+      renderDlCard("Back", d.dl_back_key, d.dl_back_large_key || d.dl_back_key, "驾照反面 DL Back");
+      renderProgressSteps(d);
+    }
+
+    function renderDlCard(side, key, largeKey, title) {
+      const wrap = $(`dl${side}Wrap`);
+      const link = $(`dl${side}Link`);
+      if (!key) {
+        wrap.innerHTML = `<span class="dl-empty">照片暂不可用</span>`;
+        wrap.onclick = null;
+        link.classList.add("hidden");
+        return;
+      }
+      wrap.innerHTML = `<span class="dl-empty">加载中...</span>`;
+      link.classList.add("hidden");
+      const reqId = (wrap.dataset.reqId = String(Date.now() + Math.random()));
+      fetchDocBlobUrl(key).then((blobUrl) => {
+        if (wrap.dataset.reqId !== reqId) return;
+        if (!blobUrl) {
+          wrap.innerHTML = `<span class="dl-empty">照片暂不可用</span>`;
+          wrap.onclick = null;
+          return;
+        }
+        link.href = blobUrl;
+        link.classList.remove("hidden");
+        wrap.innerHTML = `<img src="${esc(blobUrl)}" alt="${esc(title)}" loading="eager" />`;
+        wrap.onclick = async () => {
+          openLightbox(title, blobUrl);
+          if (largeKey && largeKey !== key) {
+            const hiUrl = await fetchDocBlobUrl(largeKey);
+            if (hiUrl && !$("lightbox").classList.contains("hidden")) $("lightboxImg").src = hiUrl;
+          }
+        };
+      }).catch(() => {
+        if (wrap.dataset.reqId === reqId) wrap.innerHTML = `<span class="dl-empty">照片暂不可用</span>`;
+      });
+    }
+
+    function renderProgressSteps(d) {
+      const steps = [
+        { num: 1, title: "入职资料提交", desc: d.onboarding_submitted_at ? `提交于 ${fmtEst(d.onboarding_submitted_at)}` : "尚未提交入职表", done: d.onboarding_status === "Submitted" },
+        { num: 2, title: "银行与 W-9", desc: d.bank_status === "Submitted" ? `银行已交 (${d.bank_last4 ? "•••• " + d.bank_last4 : "已登记"}) · W-9 ${d.w9_on_file ? "是" : "否"}` : "缺少银行资料", done: d.bank_status === "Submitted" && !!d.w9_on_file },
+        { num: 3, title: "APP 注册", desc: d.app_registered ? "已完成配送 APP 注册" : "未标记 APP 注册", done: !!d.app_registered, field: "app_registered" },
+        { num: 4, title: "SOP 培训考核", desc: d.sop_passed ? "已通过 SOP 培训考核" : "未标记 SOP 通过", done: !!d.sop_passed, field: "sop_passed" },
+      ];
+      $("progressSteps").innerHTML = steps.map(s => `
+        <div class="step-item">
+          <div class="step-left">
+            <div class="step-num ${s.done ? "done" : ""}">${s.done ? "✓" : s.num}</div>
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">${esc(s.title)}</div>
+              <div style="font-size:12px;color:var(--muted);">${esc(s.desc)}</div>
+            </div>
+          </div>
+          ${s.field
+            ? `<button class="btn btn-sm ${s.done ? "btn-outline" : "btn-primary"} step-toggle-btn" data-field="${s.field}" data-val="${s.done ? 0 : 1}">${s.done ? "取消标记" : "标记完成"}</button>`
+            : `<span class="badge ${s.done ? "b-yes" : "b-no"}">${s.done ? "已完成" : "待完成"}</span>`
+          }
+        </div>
+      `).join("");
+    }
+
+    function renderDrawerAudit(logs) {
+      const box = $("drAuditList");
+      if (!logs.length) {
+        box.innerHTML = `<div style="color:var(--muted);font-size:13px;">暂无操作记录</div>`;
+        return;
+      }
+      box.innerHTML = logs.map(l => `
+        <div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
+            <strong>${esc(l.action)}</strong>
+            <span>${fmtEst(l.created_at)}</span>
+          </div>
+          <div style="font-size:13px;margin-top:4px;">${esc(l.detail)}</div>
+        </div>
+      `).join("");
+    }
+
+    function setDrawerTab(tab) {
+      document.querySelectorAll(".dtab").forEach(b => b.classList.toggle("active", b.dataset.dtab === tab));
+      $("dtab-profile").classList.toggle("hidden", tab !== "profile");
+      $("dtab-progress").classList.toggle("hidden", tab !== "progress");
+      $("dtab-audit").classList.toggle("hidden", tab !== "audit");
+    }
+
+    function openLightbox(title, url) {
+      $("lightboxTitle").textContent = title;
+      $("lightboxImg").src = url;
+      $("lightbox").classList.remove("hidden");
+    }
+
+    async function loadMatchQueue() {
+      const data = await api("/api/admin/match");
+      state.matchQueue = data.queue || [];
+      if (!state.drivers.length && data.drivers) state.drivers = data.drivers;
+      renderMatchTable();
+    }
+
+    function renderMatchTable() {
+      const q = ($("matchSearch").value || "").trim().toLowerCase();
+      const pending = state.matchQueue.filter(m => m.status === "Pending").filter(m => {
+        if (!q) return true;
+        return `${m.id} ${m.submitted_name} ${m.submitted_phone} ${m.conflict_reason}`.toLowerCase().includes(q);
+      });
+      $("matchCountMeta").textContent = `待匹配 ${pending.length} 条`;
+      const tbody = $("matchTbody");
+      if (!pending.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:28px;">当前无待匹配记录</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = pending.map(m => {
+        const opts = state.drivers.map(d =>
+          `<option value="${esc(d.id)}" ${d.id === m.suggested_driver_id ? "selected" : ""}>${esc(d.full_name)} · ${esc(d.phone)} (${esc(d.id)})</option>`
+        ).join("");
+        const srcLabel = m.source_type === "bank" ? "银行表单" : m.source_type === "onboarding" ? "入职表单" : "登录认领";
+        return `<tr data-mq-id="${esc(m.id)}">
+          <td>
+            <div class="mono" style="font-weight:700;">${esc(m.id)}</div>
+            <span class="badge b-onboarding">${srcLabel}</span>
+          </td>
+          <td>
+            <div style="font-weight:700;">${esc(m.submitted_name)}</div>
+            <div class="mono" style="font-size:12px;color:var(--muted);">${esc(m.submitted_phone)} ${m.bank_last4 ? "· •••• " + esc(m.bank_last4) : ""}</div>
+          </td>
+          <td style="font-size:12.5px;color:#334155;">${esc(m.conflict_reason)}</td>
+          <td>
+            <div class="match-box">
+              <input class="input match-filter" placeholder="过滤目标司机..." data-mq-filter="${esc(m.id)}" />
+              <select class="input match-select" id="mq-sel-${esc(m.id)}">${opts}</select>
+            </div>
+          </td>
+          <td>
+            <button class="btn btn-primary btn-sm confirm-match-btn" data-mq-id="${esc(m.id)}">确认匹配</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function loadAuditLogs() {
+      const data = await api("/api/admin/audit");
+      state.auditLogs = data.logs || [];
+      $("auditTbody").innerHTML = state.auditLogs.map(l => `
+        <tr>
+          <td class="mono" style="white-space:nowrap;">${fmtEst(l.created_at)}</td>
+          <td class="mono">${esc(l.driver_id)}</td>
+          <td><span class="badge b-onboarding">${esc(l.action)}</span></td>
+          <td>${esc(l.detail)}</td>
+          <td>${esc(l.actor)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">暂无审计记录</td></tr>`;
+    }
+
+    // Event bindings
+    $("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("loginErr").textContent = "";
+      $("loginBtn").disabled = true;
+      try {
+        const loginData = await api("/api/admin/login", {
+          method: "POST",
+          body: JSON.stringify({ passphrase: $("passInput").value, adminName: "Caker" }),
+        });
+        if (loginData && loginData.token) setToken(loginData.token);
+        $("passInput").value = "";
+        showApp();
+        await loadDrivers();
+      } catch (err) {
+        $("loginErr").textContent = err.message === "Unauthorized" ? "口令不正确，请重试" : err.message;
+      } finally {
+        $("loginBtn").disabled = false;
+      }
+    });
+
+    $("logoutBtn").addEventListener("click", async () => {
+      await fetch(apiUrl("/api/admin/logout"), { method: "POST", credentials: API_BASE ? "omit" : "include", headers: authHeaders() }).catch(() => {});
+      setToken("");
+      showLogin();
+    });
+
+    $("langBtn").addEventListener("click", () => {
+      state.lang = state.lang === "zh" ? "en" : "zh";
+      applyLang();
+    });
+
+    $("exportCsvBtn").addEventListener("click", async () => {
+      try {
+        const t0 = performance.now();
+        const res = await fetch(apiUrl("/api/admin/export/csv"), {
+          credentials: API_BASE ? "omit" : "include",
+          headers: authHeaders(),
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const blob = await res.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "del-drivers-prod-" + new Date().toISOString().slice(0, 10) + ".csv";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const dt = Math.round(performance.now() - t0);
+        showToast(`脱敏 CSV 全表已导出（${dt}ms）`);
+      } catch (err) {
+        showToast("导出失败：" + err.message);
+      }
+    });
+
+    $("backupBtn").addEventListener("click", () => setNav("overview"));
+
+    document.querySelectorAll(".nav-item").forEach(btn => {
+      btn.addEventListener("click", () => setNav(btn.dataset.nav));
+    });
+
+    document.querySelectorAll(".kpi-card").forEach(card => {
+      card.addEventListener("click", () => {
+        const k = card.dataset.kpi;
+        if (k === "match_queue") {
+          setNav("match");
+          return;
+        }
+        state.kpiFilter = k;
+        state.page = 1;
+        updateKpiHighlight();
+        renderDriversTable();
+      });
+    });
+
+    $("driverSearch").addEventListener("input", () => { state.page = 1; renderDriversTable(); });
+    $("whFilter").addEventListener("change", () => { state.page = 1; renderDriversTable(); });
+    $("refreshDriversBtn").addEventListener("click", () => loadDrivers().then(d => showToast(`已刷新（${d._clientMs}ms）`)));
+    $("refreshMatchBtn").addEventListener("click", () => loadMatchQueue().then(() => showToast("待匹配队列已刷新")));
+    $("refreshAuditBtn").addEventListener("click", () => loadAuditLogs().then(() => showToast("审计日志已刷新")));
+    $("matchSearch").addEventListener("input", renderMatchTable);
+
+    $("driversTbody").addEventListener("click", (e) => {
+      const btn = e.target.closest(".quick-status-btn");
+      if (btn) {
+        e.stopPropagation();
+        toggleDriverStatus(btn.dataset.id, btn.dataset.next).catch(err => showToast("失败：" + err.message));
+        return;
+      }
+      const tr = e.target.closest("tr[data-driver-id]");
+      if (tr) openDriverDrawer(tr.dataset.driverId);
+    });
+
+    $("drCloseBtn").addEventListener("click", () => {
+      $("drawerBackdrop").classList.add("hidden");
+      state.activeDriverId = null;
+    });
+    $("drawerBackdrop").addEventListener("click", (e) => {
+      if (e.target === $("drawerBackdrop")) {
+        $("drawerBackdrop").classList.add("hidden");
+        state.activeDriverId = null;
+      }
+    });
+
+    document.querySelectorAll(".dtab").forEach(btn => {
+      btn.addEventListener("click", () => setDrawerTab(btn.dataset.dtab));
+    });
+
+    $("saveProfileBtn").addEventListener("click", async () => {
+      if (!state.activeDriverId) return;
+      const payload = {
+        full_name: $("editName").value.trim(),
+        phone: $("editPhone").value.trim(),
+        email: $("editEmail").value.trim(),
+        warehouse: $("editWarehouse").value,
+        status: $("editStatus").value,
+        dl_exp: $("editDlExp").value.trim(),
+      };
+      try {
+        const res = await api(`/api/admin/drivers/${encodeURIComponent(state.activeDriverId)}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        await loadDrivers();
+        const updated = state.drivers.find(x => x.id === state.activeDriverId);
+        if (updated) renderDrawerContent(updated);
+        showToast(`资料已秒存（${res._clientMs}ms）`);
+      } catch (err) {
+        showToast("保存失败：" + err.message);
+      }
+    });
+
+    $("progressSteps").addEventListener("click", async (e) => {
+      const btn = e.target.closest(".step-toggle-btn");
+      if (!btn || !state.activeDriverId) return;
+      const field = btn.dataset.field;
+      const val = Number(btn.dataset.val);
+      try {
+        const res = await api(`/api/admin/drivers/${encodeURIComponent(state.activeDriverId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ [field]: val }),
+        });
+        await loadDrivers();
+        const updated = state.drivers.find(x => x.id === state.activeDriverId);
+        if (updated) renderDrawerContent(updated);
+        showToast(`进度已更新（${res._clientMs}ms）`);
+      } catch (err) {
+        showToast("更新失败：" + err.message);
+      }
+    });
+
+    $("matchTbody").addEventListener("input", (e) => {
+      const inp = e.target.closest(".match-filter");
+      if (!inp) return;
+      const mqId = inp.dataset.mqFilter;
+      const q = inp.value.trim().toLowerCase();
+      const sel = $(`mq-sel-${mqId}`);
+      if (!sel) return;
+      const filtered = state.drivers.filter(d => !q || `${d.full_name} ${d.phone} ${d.id}`.toLowerCase().includes(q));
+      sel.innerHTML = filtered.map(d => `<option value="${esc(d.id)}">${esc(d.full_name)} · ${esc(d.phone)} (${esc(d.id)})</option>`).join("");
+    });
+
+    $("matchTbody").addEventListener("click", async (e) => {
+      const btn = e.target.closest(".confirm-match-btn");
+      if (!btn) return;
+      const mqId = btn.dataset.mqId;
+      const sel = $(`mq-sel-${mqId}`);
+      const driverId = sel?.value;
+      if (!driverId) return showToast("请先选择目标司机");
+      try {
+        const res = await api(`/api/admin/match/${encodeURIComponent(mqId)}`, {
+          method: "POST",
+          body: JSON.stringify({ driver_id: driverId }),
+        });
+        await Promise.all([loadDrivers(), loadMatchQueue()]);
+        showToast(`已确认匹配到 ${driverId}（${res._clientMs}ms）`);
+      } catch (err) {
+        showToast("匹配失败：" + err.message);
+      }
+    });
+
+    $("ovRefreshBtn").addEventListener("click", async () => {
+      const d = await loadDrivers();
+      $("ovOutputWrap").classList.remove("hidden");
+      $("ovOutput").textContent = JSON.stringify({ ok: true, client_ms: d._clientMs, server_ms: d.timing_ms, kpi: d.kpi, storage: d.storage_backend }, null, 2);
+    });
+
+    $("runBackupBtn").addEventListener("click", async () => {
+      const d = await api("/api/admin/backup/sheets", { method: "POST", body: "{}" });
+      $("ovOutputWrap").classList.remove("hidden");
+      $("ovOutput").textContent = JSON.stringify(d, null, 2);
+      showToast(`单向备份快照已生成（${d._clientMs}ms）`);
+    });
+
+    $("lightboxClose").addEventListener("click", () => $("lightbox").classList.add("hidden"));
+    $("lightbox").addEventListener("click", (e) => {
+      if (e.target === $("lightbox")) $("lightbox").classList.add("hidden");
+    });
+
+    // Boot check
+    (async () => {
+      try {
+        await api("/api/admin/me");
+        showApp();
+        await loadDrivers();
+      } catch {
+        showLogin();
+      }
+    })();
+  </script>
 </body>
 </html>
