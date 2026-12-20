@@ -48,7 +48,7 @@ phaseDE:'Phase D/E 下一阶段开放编辑（当前为测试数据只读汇总�
 close:'关闭', yes:'是', no:'否', none:'—', newPhone:'新手机号', unlocked:'已解除验证码限制。', revokedMsg:'已撤销登录会话。', updatedPhone:'手机号已更新，旧会话已撤销。', statusChanged:'账号状态已更新。',
 driverCenterNote:'修改会写入权威数据表，司机刷新 Driver Center 后即可看到。', version:'版本',
 prodEnv:'生产环境 · 实时数据', prodShort:'PROD', prodLoginHint:'选择或输入管理员名称，再输入管理员密码。操作日志会记录是哪位管理员做的修改。', prodPassword:'管理员密码',
-loggedInBadge:'已登录', loadingDetail:'正在加载深度匹配与历史记录…', prodWeeklyDeferred:'待司机端上线后启用', prodPayPending:'生产账款表待适配', scanCandidates:'重新扫描候选', candidatesSkipped:'已按数据库直接关联，已跳过模糊扫描', dbLinked:'数据库自动关联'
+loggedInBadge:'已登录', loadingDetail:'正在加载深度匹配与历史记录…', prodWeeklyDeferred:'待司机端上线后启用', prodPayPending:'生产账款表待适配', scanCandidates:'重新扫描候选', candidatesSkipped:'已按数据库直接关联，已跳过模糊扫描', dbLinked:'数据库自动关联', testOtpTitle:'测试短信验证码（Test SMS OTP）', testOtpSub:'仅测试环境可见：查看司机首次设密或忘记密码时生成的 6 位模拟短信验证码（5 分钟内有效）。', testOtpRefresh:'刷新验证码', testOtpEmpty:'暂无测试短信验证码记录。司机点击「发送验证码」后会显示在这里。', testOtpCode:'验证码', testOtpPurpose:'用途', testOtpTime:'发送时间', testOtpStatus:'状态', testOtpValid:'有效 · 剩 {s}s', testOtpExpired:'已过期', testOtpCopy:'复制', testOtpCopied:'已复制', testOtpSetup:'首次设密', testOtpReset:'重设密码'
 },
 en: {
 loadFullDetail:'Load full details / Refresh', loadingDetail:'Loading full details…', setStatusBtn:'Set Status', instantOverviewNote:'Overview comes from the loaded driver list. Phone and status can be changed here; matching, login and banking details load when you open those tabs or click Load full details.', onbApproved:'Approved / 已通过', onbPending:'Pending Review', onbApprovedCard:'Approved', onbPendingCard:'Pending Review', allRows:'All',
@@ -99,5 +99,7 @@ close:'Close', yes:'Yes', no:'No', none:'—', newPhone:'New phone', unlocked:'O
 driverCenterNote:'Changes are written to the authoritative sheets and appear when the driver refreshes Driver Center.', version:'Version',
 prodEnv:'Production · Live Data', prodShort:'PROD', prodLoginHint:'Select or type your administrator name, then enter the administrator password. Activity Logs record which administrator made each change.', prodPassword:'Administrator password',
 loggedInBadge:'Logged in', loadingDetail:'Loading matching & history…', prodWeeklyDeferred:'Pending Driver Center launch', prodPayPending:'Production pay sheet pending adaptation', scanCandidates:'Scan candidates', candidatesSkipped:'Linked directly via Database; fuzzy scan skipped', dbLinked:'Linked via Database'
+,
+dbLinked:'Auto-linked by database', testOtpTitle:'Test SMS OTP Codes', testOtpSub:'Test environment only: inspect 6-digit simulated SMS codes generated for driver password setup or reset (valid 5 min).', testOtpRefresh:'Refresh OTPs', testOtpEmpty:'No test SMS OTP codes yet. Codes appear here when a driver taps Send Code.', testOtpCode:'OTP Code', testOtpPurpose:'Purpose', testOtpTime:'Sent At', testOtpStatus:'Status', testOtpValid:'Valid · {s}s left', testOtpExpired:'Expired', testOtpCopy:'Copy', testOtpCopied:'Copied', testOtpSetup:'First-Time Setup', testOtpReset:'Password Reset'
 }
 };

@@ -45,13 +45,15 @@ function icon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentC
 function api(method, path, body) {
   var h = { 'Content-Type': 'application/json' };
   if (S.token) h.Authorization = 'Bearer ' + S.token;
-  return fetch(API + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+  var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, method === 'POST' ? 30000 : 45000) : null;
+  return fetch(API + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined }).then(function (r) {
     return r.json().catch(function () { return { ok: false, code: 'bad_response' }; }).then(function (j) {
       j = j || {}; j._status = r.status;
       if (r.status === 401 && path !== '/api/admin/login') { signOutLocal(); showLogin(t('sessionExpired')); }
       return j;
     });
-  }).catch(function () { return { ok: false, code: 'network_error', _status: 0 }; });
+  }).catch(function (e) { return { ok: false, code: (e && e.name === 'AbortError') ? 'timeout' : 'network_error', _status: 0 }; }).then(function (j) { if (timer) clearTimeout(timer); return j; });
 }
 
 /* ---------- auth ---------- */
@@ -137,12 +139,24 @@ if (window.innerWidth <= 950) $('side').classList.add('closed');
 /* ---------- data ---------- */
 function loadList(force) {
   return api('GET', '/api/admin/drivers' + (force ? '?fresh=1' : '')).then(function (r) {
-    if (r.ok) { S.list = r; S.listAt = Date.now(); $('loadedAt').textContent = fmtTime(r.generatedAt || new Date().toISOString()); }
-    else if (r._status !== 401) toast(t('loadFailed'), 'err');
+    if (r.ok) {
+      S.list = r; S.listAt = Date.now();
+      var stamp = fmtTime((r._cache && r._cache.fetchedAt) || r.generatedAt || new Date().toISOString());
+      $('loadedAt').textContent = stamp + (r.cached ? ' · ⚡' : '');
+    } else if (r._status !== 401) toast(t('loadFailed'), 'err');
     return r;
   });
 }
-$('reloadBtn').addEventListener('click', function () { loadList(true).then(function () { S.sync = null; route(true); if (S.drawer) openDrawer(S.drawer.profile.key, S.drawerTab); }); });
+$('reloadBtn').addEventListener('click', function () {
+  S.sync = null; S.logs = null;
+  var p = S.page;
+  loadList(true).then(function () {
+    if (p === 'logs') pageLogs(true);
+    else if (p === 'sync') pageSync(true);
+    else route(true);
+    if (S.drawer) openDrawer(S.drawer.profile.key, S.drawerTab, true);
+  });
+});
 function drivers() { return (S.list && S.list.drivers) || []; }
 function findRow(key) { return drivers().find(function (d) { return d.key === key || d.driverId === key || d.accountId === key; }); }
 
@@ -154,7 +168,7 @@ function acctPill(s) {
 function profileKind(d) {
   var ps = d.profileState, b = d.binding;
   if ((d.linkIssues || []).length || d.loginHealth === 'needs_review' || ps === 'pending_review' || b === 'claim_pending' || d.reviewCount) return 'review';
-  if (ps === 'unclaimed' || b === 'unclaimed' || d.loginHealth === 'unclaimed') return 'unclaimed';
+  if (ps === 'unclaimed' || b === 'unclaimed' || (d.loginHealth === 'unclaimed' && !(isProd() && d.driverId && ps === 'no_profile' && !b))) return 'unclaimed';
   if (ps === 'applicant' || b === 'applicant') return 'applicant';
   if (ps === 'no_profile') return 'noProfile';
   if (d.loginHealth === 'blocked' || d.loginHealth === 'restricted') return 'restricted';
@@ -301,7 +315,7 @@ function pageDashboard() {
   var D = drivers(), s = (S.list && S.list.summary) || {};
   var loginIssues = D.filter(function (d) { return d.loginHealth && d.loginHealth !== 'ok' && !(isProd() && d.loginHealth === 'unclaimed'); });
   var finPending = D.filter(function (d) { return bankKind(d) === 'submitted'; });
-  var review = ((S.list && S.list.reviewLinks) || []).length + D.filter(function (d) { return d.binding === 'claim_pending'; }).length;
+  var review = ((S.list && S.list.reviewLinks) || []).filter(function (r) { return !/weekly|attendance/i.test(String((r && (r.kind || r.source)) || '')); }).length + D.filter(function (d) { return d.binding === 'claim_pending'; }).length;
   $('page').innerHTML = head(t('dashTitle'), t('testEnv')) + kpiCards('', { hideProfileIssues: isProd() }) +
     '<div class="cards four">' +
     dashCard('login', 'navLogin', loginIssues.length, 'login', 'red') + dashCard('banking', 'dashFinance', finPending.length, 'banking', 'orange') +
@@ -348,15 +362,40 @@ function pageMatching() {
 }
 
 /* ---------- Login Diagnostics page ---------- */
+function loadTestOtps() {
+  var box = $('testOtpOut'); if (!box) return;
+  box.innerHTML = '<div class="empty">' + esc(t('loading')) + '</div>';
+  var q = $('testOtpPhone') ? $('testOtpPhone').value.trim() : '';
+  api('GET', '/api/admin/test-otps' + (q ? '?phone=' + encodeURIComponent(q) : '')).then(function (r) {
+    if (!r || !r.ok) { box.innerHTML = '<div class="empty">' + esc(t('loadFailed')) + '</div>'; return; }
+    var rows = r.items || [];
+    if (!rows.length) { box.innerHTML = '<div class="empty">' + esc(t('testOtpEmpty')) + '</div>'; return; }
+    box.innerHTML = '<div class="scroll"><table><thead><tr><th>' + esc(t('colPhone')) + '</th><th>' + esc(t('testOtpCode')) + '</th><th>' + esc(t('testOtpPurpose')) + '</th><th>' + esc(t('testOtpTime')) + '</th><th>' + esc(t('testOtpStatus')) + '</th><th></th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        var st = x.expired ? '<span class="pill gray">' + esc(t('testOtpExpired')) + '</span>' : '<span class="pill green">' + esc(t('testOtpValid', { s: x.remainingSec })) + '</span>';
+        var purp = x.purpose === 'reset' ? t('testOtpReset') : t('testOtpSetup');
+        return '<tr><td><b>' + esc(x.phone) + '</b></td><td><code style="font-size:15px;font-weight:800;letter-spacing:2px;background:#eef4ff;color:#173953;padding:3px 8px;border-radius:6px">' + esc(x.code) + '</code></td><td>' + esc(purp) + '</td><td>' + fmtTime(x.createdAt) + '</td><td>' + st + '</td><td><button class="link" type="button" data-copy-otp="' + esc(x.code) + '">' + esc(t('testOtpCopy')) + '</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    box.querySelectorAll('[data-copy-otp]').forEach(function (btn) {
+      btn.onclick = function () {
+        var c = btn.getAttribute('data-copy-otp') || '';
+        try { navigator.clipboard && navigator.clipboard.writeText(c); } catch (e) {}
+        toast(t('testOtpCopied') + ': ' + c, 'ok');
+      };
+    });
+  });
+}
 function pageLogin() {
   var D = drivers().filter(function (d) { return d.loginHealth && d.loginHealth !== 'ok'; });
-  $('page').innerHTML = head(t('loginDiagTitle')) +
+  var otpPanel = !isProd() ? '<div class="panel mb" id="testOtpPanel"><div class="tool"><div class="grow"><h3 style="margin:0">' + esc(t('testOtpTitle')) + '</h3><small class="muted">' + esc(t('testOtpSub')) + '</small></div><div class="search" style="max-width:200px">' + icon('search') + '<input id="testOtpPhone" placeholder="9105550184"></div><button class="primary" id="testOtpRefreshBtn" type="button">' + esc(t('testOtpRefresh')) + '</button></div><div id="testOtpOut"></div></div>' : '';
+  $('page').innerHTML = head(t('loginDiagTitle')) + otpPanel +
     '<div class="panel mb"><div class="tool"><div class="search">' + icon('search') + '<input id="dq" placeholder="' + esc(t('loginSearchPh')) + '" value="' + esc(S.diag.q) + '"></div><button class="primary" id="dqBtn">' + esc(t('search')) + '</button></div><div id="dqOut"></div></div>' +
     '<div class="panel"><div class="tool"><h3 class="grow">' + esc(t('dashLoginIssues')) + ' (' + D.length + ')</h3></div>' +
     (D.length ? '<div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th><th>' + esc(t('colAccount')) + '</th><th>' + esc(t('colProfile')) + '</th><th></th></tr></thead><tbody>' + D.map(function (d) {
       return '<tr class="clickable" data-key="' + esc(d.key) + '" data-tab="login"><td>' + driverCell(d) + '</td><td>' + esc(d.phone) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + profilePill(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '" data-tab="login">' + esc(t('view')) + '</button></td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="empty">' + esc(t('noRows')) + '</div>') + '</div>';
-  $('dqBtn').onclick = runDiag; $('dq').onkeydown = function (e) { if (e.key === 'Enter') runDiag(); };
+  $('dqBtn').onclick = runDiag;
+  if ($('testOtpRefreshBtn')) { $('testOtpRefreshBtn').onclick = loadTestOtps; $('testOtpPhone').onkeydown = function (e) { if (e.key === 'Enter') loadTestOtps(); }; loadTestOtps(); } $('dq').onkeydown = function (e) { if (e.key === 'Enter') runDiag(); };
   if (S.diag.result) renderDiagOut();
 }
 function runDiag() {
@@ -537,9 +576,9 @@ function pagePhase(kind) {
 }
 
 /* ---------- Activity Logs ---------- */
-function pageLogs() {
-  $('page').innerHTML = head(t('logsTitle')) + '<div class="panel"><div class="empty">' + esc(t('loading')) + '</div></div>';
-  (S.logs ? Promise.resolve(S.logs) : api('GET', '/api/admin/audit?limit=500').then(function (r) { S.logs = r; return r; })).then(function (r) {
+function pageLogs(force) {
+  if (!S.logs || force) $('page').innerHTML = head(t('logsTitle')) + '<div class="panel"><div class="empty">' + esc(t('loading')) + '</div></div>';
+  (S.logs && !force ? Promise.resolve(S.logs) : api('GET', '/api/admin/audit?limit=500' + (force ? '&fresh=1' : '')).then(function (r) { S.logs = r; return r; })).then(function (r) {
     if (S.page !== 'logs') return;
     var E = (r && r.entries) || [];
     var actors = uniq(E.map(function (e) { return e.actor; })), acts = uniq(E.map(function (e) { return e.action; })), res = uniq(E.map(function (e) { return e.result; }));
@@ -564,9 +603,9 @@ function renderLogs(E) {
 
 /* ---------- Data Sync ---------- */
 var MOD_LABEL = { master: 'Master Database', account: 'Account', weekly: 'Weekly Schedule', banking: 'Banking', payment: 'Payment' };
-function pageSync() {
-  $('page').innerHTML = head(t('syncTitle')) + '<div class="panel"><div class="empty">' + esc(t('loading')) + '</div></div>';
-  api('GET', '/api/admin/sync').then(function (r) {
+function pageSync(force) {
+  if (!S.sync || force) $('page').innerHTML = head(t('syncTitle')) + '<div class="panel"><div class="empty">' + esc(t('loading')) + '</div></div>';
+  (S.sync && !force ? Promise.resolve(S.sync) : api('GET', '/api/admin/sync' + (force ? '?fresh=1' : '')).then(function (r) { S.sync = r; return r; })).then(function (r) {
     if (S.page !== 'sync') return;
     S.sync = r;
     var mods = (r && r.modules) || [];
@@ -580,7 +619,7 @@ function pageSync() {
         return '<tr><td><b>' + esc(MOD_LABEL[m.module] || m.label) + '</b><small>' + esc(m.tab) + '</small></td><td>' + fmtTime(last) + '</td><td><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></td><td>' + esc(m.unmatched) + '</td><td>' + fmtTime(m.lastRead) + '</td><td>' + fmtTime(m.lastWrite) + '</td><td>' + esc(m.rows) + '</td><td class="wrap-cell">' + esc(m.error || t('none')) + '</td></tr>';
       }).join('') + '</tbody></table></div></div>' +
       '<div class="panel"><div class="tool"><h3>' + esc(t('refreshDriver')) + '</h3><div class="search">' + icon('search') + '<input id="sdKey" list="sdList" placeholder="' + esc(t('driverKeyPh')) + '"></div><datalist id="sdList">' + drivers().map(function (d) { return '<option value="' + esc(d.key) + '">' + esc(d.name) + '</option>'; }).join('') + '</datalist><button id="sdBtn">' + esc(t('refreshDriver')) + '</button><span id="sdOut"></span></div></div>';
-    $('syncAll').onclick = function () { $('syncAll').disabled = true; api('POST', '/api/admin/action', { op: 'refresh_overview' }).then(function (x) { if (x.ok) toast(t('refreshed'), 'ok'); else toast(t('saveFailed'), 'err'); return loadList(true); }).then(pageSync); };
+    $('syncAll').onclick = function () { $('syncAll').disabled = true; api('POST', '/api/admin/action', { op: 'refresh_overview' }).then(function (x) { if (x.ok) toast(t('refreshed'), 'ok'); else toast(t('saveFailed'), 'err'); S.sync = null; S.logs = null; return loadList(true); }).then(function () { pageSync(true); }); };
     $('sdBtn').onclick = function () { var k = $('sdKey').value.trim(); if (!k) return; api('POST', '/api/admin/action', { op: 'refresh_driver', key: k }).then(function (x) { if (x.ok) { toast(t('refreshed'), 'ok'); $('sdOut').innerHTML = '<span class="pill green">' + esc(x.driver && x.driver.profile ? x.driver.profile.key : k) + ' ✓</span>'; if (!patchListState(x)) loadList(true); } else toast(t('saveFailed') + ' (' + (x.code || '') + ')', 'err'); }); };
   });
 }
@@ -660,11 +699,11 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if
 function statusDot(g) { var p = g.profile; if (p.accountStatus === 'Banned' || p.accountStatus === 'Suspended') return 'red'; var k = profileKind(Object.assign({}, p, findRow(p.key) || {})); if (k === 'matched' && p.accountStatus === 'Active') return 'green'; return 'orange'; }
 function renderDrawer() {
   var g = S.drawer; if (!g) return; var p = g.profile;
-  DTABS = DTABS_ALL.filter(function (x) { return !(isProd() && x[0] === 'progress'); });
+  DTABS = DTABS_ALL.slice();
   if (DTABS.every(function (x) { return x[0] !== S.drawerTab; })) S.drawerTab = 'overview';
   var idLabel = p.driverId || p.applicantId || p.accountId || p.key;
   var body = { overview: dOverview, profile: dProfile, login: dLogin, banking: dBanking, progress: dProgress, payments: dPayments, history: dHistory }[S.drawerTab] || dOverview;
-  if (g._local && DEEP_TABS.indexOf(S.drawerTab) >= 0) body = function () { return '<div class="spin-bar"><span class="spinner"></span><span>' + esc(t('loadingDetail')) + '</span></div>'; };
+  
   $('modal').innerHTML = '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true"><div class="line">' + avatarHtml(p.name, p.key) + '<div class="grow"><h2>' + esc(p.name || t('none')) + ' <span class="dot ' + statusDot(g) + '"></span></h2><small>' + esc(idLabel) + '　·　' + esc((p.station || 'FAY')) + ' Warehouse</small></div><button class="plain" aria-label="' + esc(t('close')) + '" id="dClose">' + icon('close') + '</button></div>' +
     '<div class="tabs">' + DTABS.map(function (x) { return '<button class="' + (S.drawerTab === x[0] ? 'current' : '') + '" data-dtab="' + x[0] + '">' + esc(t(x[1])) + '</button>'; }).join('') + '</div>' +
     '<div id="dBody">' + body(g) + '</div><div class="note gray">' + esc(t('testEnv')) + ' · ' + esc(t('version')) + ' ' + esc(String(g.version || '').slice(0, 8)) + '</div></section></div>';
@@ -691,15 +730,74 @@ function localStatusOptions(cur) {
   var list = STATUSES.slice(); if (cur && list.indexOf(cur) < 0) list.unshift(cur);
   return list.map(function (s) { return '<option' + (s === cur ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
 }
+
+function driverPwdBlock(p) {
+  if (isProd()) return '';
+  var ph = (p.phone10 || p.phone || p.masterPhone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  if (ph.length !== 10) return '';
+  var st = (S.pwdCache && S.pwdCache[ph]) || null;
+  var zh = S.lang === 'zh';
+  var body = '';
+  if (!st || st.loading) {
+    body = '<span class="muted">' + (zh ? '正在加载密码状态…' : 'Loading password…') + '</span>';
+  } else if (st.error) {
+    body = '<span class="muted">' + esc(st.error) + '</span>';
+  } else if (!st.hasPassword) {
+    body = '<div class="line"><span class="pill gray">' + (zh ? '未设置密码' : 'Not set') + '</span><span class="grow"></span>' +
+      '<button class="small primary" id="admPwdEditBtn">' + (zh ? '设置密码' : 'Set Password') + '</button></div>';
+  } else {
+    var shown = !!st.revealed;
+    var disp = shown ? st.password : '••••••••';
+    var meta = st.updatedAt ? ('<small class="muted">' + (zh ? '更新于 ' : 'Updated ') + esc(fmtTime(st.updatedAt)) + (st.updatedBy ? ' · ' + esc(st.updatedBy) : '') + '</small>') : '';
+    body = '<div class="line" style="gap:6px;flex-wrap:wrap"><code id="admPwdVal" style="font-size:15px;font-weight:700;padding:4px 8px;background:#f2f4f7;border-radius:6px;letter-spacing:' + (shown ? '0.5px' : '2px') + '">' + esc(disp) + '</code>' +
+      '<button class="small" id="admPwdToggleBtn">' + (shown ? (zh ? '隐藏' : 'Hide') : (zh ? '显示' : 'Show')) + '</button>' +
+      '<button class="small" id="admPwdCopyBtn">' + (zh ? '复制' : 'Copy') + '</button>' +
+      '<button class="small primary" id="admPwdEditBtn">' + (zh ? '修改密码' : 'Edit Password') + '</button></div>' + meta;
+  }
+  return '<div id="admPwdCard" data-phone="' + esc(ph) + '" style="margin:12px 0;padding:12px;border:1px solid #d0d5dd;border-radius:10px;background:#f8fafc">' +
+    '<div style="font-weight:700;margin-bottom:6px;color:#172b45">🔐 ' + (zh ? '登录密码（V2.1 司机中心）' : 'Login Password (V2.1 Driver Center)') + '</div>' + body + '</div>';
+}
+function loadDriverPwd(ph, force) {
+  if (!ph || ph.length !== 10) return;
+  S.pwdCache = S.pwdCache || {};
+  if (!force && S.pwdCache[ph] && !S.pwdCache[ph].loading) return;
+  S.pwdCache[ph] = { loading: true };
+  api('GET', '/api/admin/driver-password?phone=' + encodeURIComponent(ph)).then(function (r) {
+    if (!r || !r.ok) { S.pwdCache[ph] = { error: (r && r.code) || 'load_failed' }; }
+    else { S.pwdCache[ph] = { hasPassword: !!r.hasPassword, password: r.password || '', updatedAt: r.updatedAt || '', updatedBy: r.updatedBy || '', revealed: false }; }
+    if (S.drawer) renderDrawer();
+  });
+}
+function openAdminPwdModal(ph, hasPwd) {
+  var zh = S.lang === 'zh';
+  openModal('<h2>' + (hasPwd ? (zh ? '修改司机登录密码' : 'Edit Driver Password') : (zh ? '设置司机登录密码' : 'Set Driver Password')) + '</h2>' +
+    '<p class="muted">' + (zh ? '手机号：' : 'Phone: ') + esc(ph) + '</p>' +
+    '<div class="form"><label>' + (zh ? '新密码（至少 6 位，司机将用此密码直接登录）' : 'New Password (min 6 chars)') + '</label>' +
+    '<input id="admNewPwdInput" type="text" minlength="6" maxlength="64" autocomplete="off" placeholder="' + (zh ? '请输入新密码' : 'Enter new password') + '"></div>' +
+    '<div class="rowbtn"><span class="grow"></span><button id="mCancel">' + esc(t('cancel')) + '</button><button class="primary" id="mOk">' + esc(t('confirm')) + '</button></div>');
+  $('mCancel').onclick = closeModal;
+  $('mOk').onclick = function () {
+    var pw = $('admNewPwdInput').value.trim();
+    if (pw.length < 6) { toast(zh ? '密码至少 6 位' : 'Password must be at least 6 characters', 'err'); return; }
+    $('mOk').disabled = true;
+    api('POST', '/api/admin/driver-password', { phone: ph, password: pw }).then(function (r) {
+      closeModal();
+      if (!r || !r.ok) { toast((r && r.code) || 'save_failed', 'err'); return; }
+      toast(zh ? '司机登录密码已更新' : 'Driver password updated');
+      loadDriverPwd(ph, true);
+    });
+  };
+}
+
 function dLocalOverview(g) {
   var p = g.profile, row = g.listRow || findRow(p.key) || {};
   var loading = S.detailLoading === p.key;
   return '<div class="line mb"><span class="grow"></span><button class="small" id="loadFullBtn"' + (loading ? ' disabled' : '') + '>' + esc(t('loadFullDetail')) + '</button></div>' +
-    (loading ? '<div class="spin-bar"><span class="spinner"></span><span>' + esc(t('loadingDetail')) + '</span></div>' : '') +
     '<h3>' + esc(t('accountInfo')) + '</h3>' +
     pair(t('fullName'), p.name) +
     '<div class="pair"><span>' + esc(t('phone')) + (p.loggedIn ? ' <span class="pill green sm">' + esc(t('loggedInBadge')) + '</span>' : '') + '</span><b>' + esc(p.phone || p.masterPhone || t('none')) + ' <button class="small" id="fPhoneBtn">' + esc(t('changePhone')) + '</button></b></div>' +
     pair(t('email'), p.emailFull) +
+    driverPwdBlock(p) +
     pair('Station', p.station || 'FAY') +
     '<div class="pair"><span>' + esc(t('colProfile')) + '</span><b>' + profilePill(Object.assign({}, row, p)) + '</b></div>' +
     '<div class="pair"><span>' + esc(t('accountStatus')) + '</span><b><select id="qStatus" style="width:auto;display:inline-block">' + localStatusOptions(p.accountStatus) + '</select> <button class="small" id="qStatusBtn">' + esc(t('setStatusBtn')) + '</button></b></div>' +
@@ -721,6 +819,7 @@ function dOverview(g) {
     '<label>' + esc(t('language')) + '</label><select id="fLang">' + [['', 'langNone'], ['en', 'langEn'], ['es', 'langEs'], ['zh', 'langZh']].map(function (o) { return '<option value="' + o[0] + '"' + ((p.language || '') === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select>' +
     '<label>' + esc(t('accountStatus')) + '</label><select id="fStatus">' + STATUSES.map(function (s) { return '<option' + (s === p.accountStatus ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
     '<label>' + esc(t('profileMatching')) + '</label><div class="line"><span>' + esc(pmText) + '</span><button class="link" data-dtab-go="profile">' + esc(t('reviewMatch')) + '</button></div></div>' +
+    driverPwdBlock(p) +
     '<h3>' + esc(t('onboardingProgress')) + '</h3>' + progressHtml(g.progress) +
     '<h3>' + esc(t('adminNotes')) + '</h3><textarea id="fNote" rows="3" placeholder="' + esc(t('notesPh')) + '">' + esc((g.note && g.note.text) || '') + '</textarea>' +
     (g.note && g.note.updatedAt ? '<small>' + esc(t('noteBy')) + ': ' + esc(g.note.updatedBy) + ' · ' + fmtTime(g.note.updatedAt) + '</small>' : '') +
@@ -838,6 +937,18 @@ function bindDrawer(g) {
   if ($('saveBtn')) $('saveBtn').onclick = function () { saveOverview(g); };
   if ($('histBtn')) $('histBtn').onclick = function () { S.drawerTab = 'history'; if (g._local) loadDetail(key, 'history'); else renderDrawer(); };
   if ($('fPhoneBtn')) $('fPhoneBtn').onclick = function () { promptPhone(g, function () { afterLocalWrite(key); }); };
+  var pwdCard = $('admPwdCard');
+  if (pwdCard) {
+    var ph = pwdCard.getAttribute('data-phone');
+    if (ph && (!S.pwdCache || !S.pwdCache[ph])) loadDriverPwd(ph, false);
+    if ($('admPwdToggleBtn')) $('admPwdToggleBtn').onclick = function () { S.pwdCache[ph].revealed = !S.pwdCache[ph].revealed; renderDrawer(); };
+    if ($('admPwdCopyBtn')) $('admPwdCopyBtn').onclick = function () {
+      var val = S.pwdCache && S.pwdCache[ph] && S.pwdCache[ph].password;
+      if (val && navigator.clipboard) navigator.clipboard.writeText(val).then(function () { toast(S.lang === 'zh' ? '已复制密码' : 'Password copied'); });
+      else if (val) toast(val);
+    };
+    if ($('admPwdEditBtn')) $('admPwdEditBtn').onclick = function () { openAdminPwdModal(ph, !!(S.pwdCache && S.pwdCache[ph] && S.pwdCache[ph].hasPassword)); };
+  }
   if ($('finOk')) $('finOk').onclick = function () { doAction({ op: 'finance_approve', key: key }, g.version, t('saved'), function () { refreshDrawer('banking'); }); };
   if ($('finNo')) $('finNo').onclick = function () { var r = $('finReason').value.trim(); if (!r) { toast(t('rejectReason'), 'err'); return; } doAction({ op: 'finance_reject', key: key, reason: r }, g.version, t('saved'), function () { refreshDrawer('banking'); }); };
   bindLoginButtons(body, g, function () { refreshDrawer('login'); });
@@ -879,7 +990,7 @@ function previewModal(title, ch, extraHtml, onOk) {
   confirmModal(title + ' · ' + t('previewTitle'), html, onOk);
 }
 function startLink(g, preset) {
-  openModal('<h2>' + esc(t('linkProfile')) + '</h2><div class="form"><label>' + esc(t('targetId')) + '</label><input id="lkTarget" value="' + esc(preset || '') + '" placeholder="DEL-FAY-0000"><label>' + esc(t('replaceExisting')) + '</label><input type="checkbox" id="lkReplace" style="width:auto;justify-self:start"></div><div class="rowbtn"><span class="grow"></span><button id="mCancel">' + esc(t('cancel')) + '</button><button class="primary" id="mOk">' + esc(t('next')) + ' ›</button></div>');
+  openModal('<h2>' + esc(t('linkProfile')) + '</h2><div class="form" style="grid-template-columns:1fr;gap:6px"><label>' + esc(t('targetId')) + '</label><input id="lkTarget" value="' + esc(preset || '') + '" placeholder="DEL-FAY-0000"><label>' + esc(t('replaceExisting')) + '</label><input type="checkbox" id="lkReplace" style="width:auto;justify-self:start"></div><div class="rowbtn"><span class="grow"></span><button id="mCancel">' + esc(t('cancel')) + '</button><button class="primary" id="mOk">' + esc(t('next')) + ' ›</button></div>');
   $('mCancel').onclick = closeModal;
   $('mOk').onclick = function () {
     var tgt = $('lkTarget').value.trim().toUpperCase(), rep = $('lkReplace').checked; if (!tgt) return;
@@ -906,4 +1017,437 @@ if (S.token) {
   api('GET', '/api/admin/me').then(function (r) { if (r.ok) { S.adminName = r.adminName || S.adminName; S.expiresAt = r.expiresAt || S.expiresAt; showApp(); } else if (r._status !== 401) showLogin(t('loadFailed')); });
 } else showLogin();
 window.DEL_ADMIN_DEBUG = { state: S };
+
+/* ==================== v232 admin upgrades ==================== */
+(function () {
+  var zh = function () { return S.lang === 'zh'; };
+  var L = function (z, e) { return zh() ? z : e; };
+  var style = document.createElement('style');
+  style.textContent = '.v232-act{border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;font-size:13px;margin-left:6px;white-space:nowrap}' +
+    '.v232-act.on{background:#0f9d6e;color:#fff}.v232-act.on:hover{background:#0b7d58}' +
+    '.v232-act.off{background:#fff;color:#b42318;border:1px solid #f0b4ae}.v232-act.off:hover{background:#fff1f0}' +
+    '.v232-act[disabled]{opacity:.6;cursor:wait}.v232-hdr{margin-left:auto;display:flex;gap:6px;align-items:center}' +
+    '.v232-bank{cursor:pointer;text-decoration:underline dotted}.v232-mini{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#1b4d8f;margin:0 0 8px}';
+  document.head.appendChild(style);
+
+  /* ---- list cache in localStorage: paint instantly ---- */
+  var LS_LIST = 'dac_v232_list', LS_DETAIL = 'dac_v232_detail_';
+  function lsGet(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var _loadList = loadList;
+  loadList = function (force) {
+    return _loadList(force).then(function (r) { if (r && r.ok) lsSet(LS_LIST, { at: Date.now(), list: r }); return r; });
+  };
+  var _showApp = showApp;
+  showApp = function () {
+    var cached = lsGet(LS_LIST);
+    if (!S.list && cached && cached.list && cached.list.ok && Date.now() - cached.at < 7 * 86400e3) {
+      $('loginView').hidden = true; $('appView').hidden = false; $('side').hidden = false;
+      S.list = cached.list; S.listFromLocal = true;
+      $('sideAdminName').textContent = S.adminName || 'admin';
+      $('sideAvatar').textContent = (S.adminName || 'A').slice(0, 2).toUpperCase();
+      $('sideAdminRole').textContent = t('fullAdmin');
+      renderNav();
+      route();
+      var t0 = performance.now();
+      _loadList(false).then(function () { S.perf.first = Math.round(performance.now() - t0); S.listFromLocal = false; if (S.list) route(true); if (S.drawer && S.drawer._local) { /* keep */ } });
+      return;
+    }
+    if (!S.list) {
+      $('loginView').hidden = true; $('appView').hidden = false; $('side').hidden = false;
+      renderNav();
+      $('page').innerHTML = '<div class="panel"><div class="spin-bar"><span class="spinner"></span><span>' + esc(L('正在加载司机数据…', 'Loading drivers…')) + '</span></div></div>';
+    }
+    return _showApp();
+  };
+
+  /* ---- detail cache in localStorage; never block tabs behind a spinner ---- */
+  S.detailCache = S.detailCache || {};
+  function lsDetailGet(key) { var v = lsGet(LS_DETAIL + key); return v && v.g && v.g.ok && Date.now() - v.at < 7 * 86400e3 ? v.g : null; }
+  var _cacheDetail = cacheDetail;
+  cacheDetail = function (g) {
+    _cacheDetail(g);
+    if (g && g.ok && g.profile) { var c = { at: Date.now(), g: g }; [g.profile.key, g.profile.driverId, g.profile.accountId, g.profile.applicantId].forEach(function (k) { if (k) lsSet(LS_DETAIL + k, c); }); }
+  };
+  var _cachedDetail = cachedDetail;
+  cachedDetail = function (key) {
+    var m = _cachedDetail(key);
+    if (m) return m;
+    var l = lsDetailGet(key);
+    if (l) { _cacheDetail(l); return l; }
+    return null;
+  };
+  function bgDetail(key) {
+    if (S.v232bg === key) return;
+    S.v232bg = key;
+    var reqId = S.drawerReqId;
+    api('GET', '/api/admin/driver?key=' + encodeURIComponent(key)).then(function (g) {
+      if (S.v232bg === key) S.v232bg = null;
+      if (!g || !g.ok) { S.detailLoading = null; return; }
+      cacheDetail(g);
+      if (!S.drawer || S.drawerReqId !== reqId) return;
+      var p = S.drawer.profile || {};
+      if ([p.key, p.driverId, p.accountId, p.applicantId].indexOf(key) < 0 && p.key !== key) return;
+      var bodyEl = $('dBody'), top = bodyEl ? bodyEl.scrollTop : 0;
+      S.drawer = g; S.detailLoading = null;
+      renderDrawer();
+      if ($('dBody')) $('dBody').scrollTop = top;
+    });
+  }
+  openDrawer = function (key, tab) {
+    S.drawerTab = tab || 'overview';
+    S.drawerReqId = (S.drawerReqId || 0) + 1;
+    var cached = cachedDetail(key);
+    if (cached) {
+      S.drawer = cached; renderDrawer();
+      bgDetail(key);
+      return Promise.resolve(cached);
+    }
+    var row = findRow(key);
+    if (row) {
+      S.drawer = detailFromRow(row);
+      S.detailLoading = key;
+      renderDrawer();
+      bgDetail(key);
+      return Promise.resolve(S.drawer);
+    }
+    $('modal').innerHTML = '<div class="shade" id="dShade"><section class="drawer" role="dialog" aria-modal="true"><div class="spin-bar"><span class="spinner"></span><span>' + esc(t('loading')) + '</span></div></section></div>';
+    $('dShade').onclick = function (e) { if (e.target === this) closeDrawer(); };
+    return loadDetail(key, S.drawerTab);
+  };
+  var _loadDetail = loadDetail;
+  loadDetail = function (key, tab, force) {
+    if (!force) {
+      var cached = cachedDetail(key);
+      if (cached) { S.drawer = cached; if (tab) S.drawerTab = tab; renderDrawer(); bgDetail(key); return Promise.resolve(cached); }
+      if (S.drawer) { if (tab) S.drawerTab = tab; S.detailLoading = key; renderDrawer(); bgDetail(key); return Promise.resolve(S.drawer); }
+    }
+    return _loadDetail(key, tab, force);
+  };
+
+  /* ---- bank pill: submitted = green 已提交, clickable ---- */
+  bankPill = function (d) {
+    var k = bankKind(d);
+    var m = { confirmed: [L('已确认', 'Confirmed'), 'green'], submitted: [L('已提交', 'Submitted'), 'green'], missing: [t('bkMissing'), 'gray'], needInfo: [t('bkNeedInfo'), 'orange'], rejected: [t('bkRejected'), 'red'] };
+    var click = (k === 'submitted' || k === 'confirmed') && d.key ? ' v232-bank" data-bankview="' + esc(d.key) : '';
+    return '<span class="pill ' + m[k][1] + click + '">' + esc(m[k][0]) + '</span>' + (d.bankLast4 ? ' <small>' + esc(d.bankLast4) + '</small>' : '');
+  };
+
+  /* ---- activate / inactive buttons ---- */
+  function isActive(d) { return /^active$/i.test(String((d && d.accountStatus) || '').trim()); }
+  function canToggle(d) { var s = String((d && d.accountStatus) || '').trim(); return !!s && !/^banned$/i.test(s); }
+  window.v232Btn = function (d) {
+    if (!d || !canToggle(d)) return '';
+    if (isActive(d)) return '<button type="button" class="v232-act off" data-v232toggle="inactive" data-key="' + esc(d.key) + '">' + esc(L('停用', 'Set Inactive')) + '</button>';
+    return '<button type="button" class="v232-act on" data-v232toggle="active" data-key="' + esc(d.key) + '">' + esc(L('激活', 'Activate')) + '</button>';
+  };
+  function rowOf(key) { return drivers().find(function (d) { return d.key === key || d.driverId === key || d.applicantId === key || d.accountId === key; }); }
+  function toggle(key, to, btn) {
+    var d = rowOf(key) || {};
+    var nm = d.name || d.phone || key;
+    var msg = to === 'active' ? L('确认激活 ' + nm + ' ？', 'Activate ' + nm + '?') : L('确认将 ' + nm + ' 设为停用（Inactive）？', 'Set ' + nm + ' to Inactive?');
+    if (!window.confirm(msg)) return;
+    if (btn) { btn.disabled = true; btn.textContent = L('处理中…', 'Working…'); }
+    api('POST', '/api/admin/action', { op: to === 'active' ? 'v232_activate' : 'v232_deactivate', key: key }).then(function (r) {
+      if (!r.ok) { toast(L('操作失败', 'Action failed') + ' (' + (r.code || r._status) + ')', 'err'); if (S.list) route(true); if (S.drawer) renderDrawer(); return; }
+      var row = rowOf(key);
+      if (row) row.accountStatus = to === 'active' ? 'Active' : 'Inactive';
+      if (S.list) lsSet(LS_LIST, { at: Date.now(), list: S.list });
+      var det = S.detailCache && S.detailCache[key];
+      if (det && det.profile) det.profile.accountStatus = to === 'active' ? 'Active' : 'Inactive';
+      if (S.drawer && S.drawer.profile && (S.drawer.profile.key === key)) S.drawer.profile.accountStatus = to === 'active' ? 'Active' : 'Inactive';
+      toast(to === 'active' ? L('已激活', 'Activated') : L('已停用', 'Set to Inactive'), 'ok');
+      S.logs = null;
+      route(true);
+      if (S.drawer) renderDrawer();
+      loadList(false).then(function () { route(true); if (S.drawer) renderDrawer(); });
+    }).catch(function () { toast(L('操作失败', 'Action failed'), 'err'); }).then(function () {
+      if (btn && btn.isConnected && btn.disabled) { btn.disabled = false; route(true); }
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-v232toggle]');
+    if (b) { e.preventDefault(); e.stopPropagation(); toggle(b.getAttribute('data-key'), b.getAttribute('data-v232toggle'), b); return; }
+    var bv = e.target.closest && e.target.closest('[data-bankview]');
+    if (bv) { e.preventDefault(); e.stopPropagation(); openDrawer(bv.getAttribute('data-bankview'), 'banking'); }
+  }, true);
+
+  function appendAfterView(root) {
+    (root || document).querySelectorAll('#page [data-view]').forEach(function (v) {
+      if (v.nextSibling && v.nextSibling.classList && v.nextSibling.classList.contains('v232-act')) return;
+      var d = rowOf(v.getAttribute('data-view'));
+      var html = window.v232Btn(d);
+      if (html) v.insertAdjacentHTML('afterend', html);
+    });
+  }
+
+  /* ---- progress aligned with Driver Center 4 steps ---- */
+  function stepDoneDC(s) {
+    if (!s) return false;
+    if (s.key === 'onboarding') return s.status === 'submitted' || s.status === 'pending_review';
+    if (s.key === 'routerunner') return ['submitted', 'pending_review', 'confirmed', 'done'].indexOf(s.status) >= 0;
+    if (s.key === 'sopTraining') return !s.sopRetakeRequired && ['submitted', 'done', 'acknowledged', 'completed'].indexOf(s.status) >= 0;
+    if (s.key === 'qualification') return s.status === 'submitted' || s.status === 'passed';
+    return s.status === 'submitted';
+  }
+  var STEP_NAMES = { onboarding: ['入职资料', 'Onboarding form'], routerunner: ['下载并注册 APP', 'Download & register app'], sopTraining: ['SOP 培训', 'SOP training'], qualification: ['司机资格测试', 'Qualification test'] };
+  function dcSteps(g) {
+    var steps = (g && g.progress && g.progress.steps) || null;
+    if (!steps) { var row = g && (g.listRow || findRow(g.profile && g.profile.key)); if (row && row.progressSteps) steps = row.progressSteps; }
+    if (!steps) return null;
+    var by = {}; steps.forEach(function (s) { by[s.key] = s; });
+    return ['onboarding', 'routerunner', 'sopTraining', 'qualification'].map(function (k) { return by[k] || { key: k, status: 'not_submitted' }; });
+  }
+  function dcProgressHtml(g) {
+    var arr = dcSteps(g);
+    if (!arr && isProd()) {
+      var lr = (g && (g.listRow || findRow(g.profile && g.profile.key))) || {};
+      var lp = (g && g.linkProgress) || {}, op = (g && g.operational) || {};
+      var obOk = /Submitted/.test(String(lr.onboarding || '')) || !!(lp.onboarding && (lp.onboarding.submitted || /Submitted/.test(String(lp.onboarding.status || '') + String(lp.onboarding.masterStatus || ''))));
+      var ex = String((op.exam && op.exam.status) || lr.exam || '');
+      var exOk = /pass|submit|done|complete/i.test(ex);
+      arr = [{ key: 'onboarding', status: obOk ? 'submitted' : 'not_submitted' }, { key: 'routerunner', status: 'not_submitted' }, { key: 'sopTraining', status: 'not_submitted' }, { key: 'qualification', status: exOk ? 'submitted' : 'not_submitted' }];
+    }
+    if (!arr) return '<div class="v232-mini"><span class="spinner"></span><span>' + esc(L('正在同步入职进度…', 'Syncing onboarding progress…')) + '</span></div>';
+    var done = arr.filter(stepDoneDC).length;
+    var pct = Math.round(done / 4 * 100);
+    return '<div class="line"><b>' + done + ' / 4</b><small>' + esc(L('与司机中心入职进度一致', 'Same as Driver Center onboarding progress')) + '</small></div><div class="bar big"><div style="width:' + pct + '%"></div></div><ul class="steps">' +
+      arr.map(function (s, i) { var ok = stepDoneDC(s); return '<li><span>' + (i + 1) + '. ' + esc(L(STEP_NAMES[s.key][0], STEP_NAMES[s.key][1])) + '</span><span class="pill ' + (ok ? 'green' : 'gray') + '">' + esc(ok ? L('已完成', 'Done') : L('未完成', 'Not done')) + '</span></li>'; }).join('') + '</ul>';
+  }
+  window.v232ProgressHtml = dcProgressHtml;
+
+  var _renderDrawer = renderDrawer;
+  renderDrawer = function () {
+    var g = S.drawer;
+    _renderDrawer();
+    if (!g) return;
+    var sec = document.querySelector('#modal section.drawer');
+    if (!sec) return;
+    var head = sec.querySelector('.line');
+    var row = rowOf(g.profile.key) || {};
+    var st = g.profile.accountStatus || row.accountStatus;
+    if (head && !head.querySelector('.v232-hdr')) {
+      var btn = window.v232Btn({ key: g.profile.key, accountStatus: st });
+      if (btn) head.insertAdjacentHTML('beforeend', '<div class="v232-hdr">' + btn.replace(L('激活', 'Activate'), L('激活司机', 'Activate Driver')) + '</div>');
+    }
+    var h2 = sec.querySelector('h2');
+    if (h2 && (!g.profile.name) && row.name) h2.childNodes[0].nodeValue = row.name + ' ';
+    var dBody = $('dBody');
+    if (!dBody) return;
+    if (g._local && DEEP_TABS.indexOf(S.drawerTab) >= 0) {
+      var local = Object.assign({}, g, { _local: false, listRow: g.listRow || row });
+      var fn = { profile: dProfile, login: dLogin, banking: dBanking, progress: dProgress, payments: dPayments, history: dHistory }[S.drawerTab];
+      var html = '';
+      try { html = fn ? fn(local) : ''; } catch (e) { html = ''; }
+      var mini = '';
+      dBody.innerHTML = mini + html;
+      if (S.drawerTab === 'progress') dBody.innerHTML = mini + '<h3>' + esc(t('progressTitle')) + '</h3>' + dcProgressHtml(local);
+      bindDrawer(g);
+    } else if (S.drawerTab === 'progress' && !g._local) {
+      var h3 = dBody.querySelector('h3');
+      var old = progressHtml(g.progress);
+      dBody.innerHTML = dBody.innerHTML.replace(old, dcProgressHtml(g));
+      if (h3 && dBody.innerHTML.indexOf(' / 4') < 0) dBody.insertAdjacentHTML('afterbegin', dcProgressHtml(g));
+    }
+  };
+
+  /* ---- onboarding queue ---- */
+  function submittedish(d) { return /^submitted/i.test(String(d.onboarding || '')) || /Submitted/.test(String(d.bank || '')); }
+  var _pagePhase = pagePhase;
+  pagePhase = function (kind) {
+    if (kind !== 'onboarding') return _pagePhase(kind);
+    var all = drivers().filter(function (d) { return d.driverId || d.applicantId; });
+    var pend = all.filter(function (d) { return !isActive(d) && !/^(inactive|suspended|banned)$/i.test(String(d.accountStatus || '')); });
+    var act = all.filter(isActive);
+    var v = S.onbView || 'pending';
+    var D = v === 'all' ? all.slice() : v === 'approved' ? act : pend;
+    D.sort(function (a, b) { return (submittedish(b) ? 1 : 0) - (submittedish(a) ? 1 : 0) || String(b.onboardingAt || '').localeCompare(String(a.onboardingAt || '')); });
+    var summary = '<div class="cards four">' + dashCard('drivers', 'onbPendingCard', pend.length, 'clock', 'orange') + dashCard('drivers', 'onbApprovedCard', act.length, 'check', 'green') + '</div>' +
+      '<div class="panel"><div class="tool"><div class="tabs">' + [['pending', L('待激活', 'Pending activation')], ['approved', L('已激活', 'Activated')], ['all', t('allRows')]].map(function (x) { return '<button class="' + (v === x[0] ? 'current' : '') + '" data-onbview="' + x[0] + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div></div>';
+    $('page').innerHTML = head(L('待激活司机', 'Drivers pending activation'), L('已提交入职或银行资料的司机排在前面；点「激活」即可直接激活。', 'Drivers who submitted onboarding or bank info are listed first. Click Activate to activate directly.')) + summary +
+      '<div class="panel"><div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th><th>' + esc(t('colAccount')) + '</th><th>' + esc(t('colOnboarding')) + '</th><th>' + esc(L('银行与 W-9', 'Banking & W-9')) + '</th><th>' + esc(t('colAction')) + '</th></tr></thead><tbody>' +
+      D.map(function (d) {
+        var ob = /^submitted/i.test(String(d.onboarding || '')) ? '<span class="pill green">' + esc(L('已提交', 'Submitted')) + '</span>' : '<span class="pill gray">' + esc(L('未提交', 'Not submitted')) + '</span>';
+        return '<tr class="clickable" data-key="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + ob + (d.onboardingAt ? '<small>' + fmtTime(d.onboardingAt) + '</small>' : '') + '</td><td>' + bankPill(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '">' + esc(t('view')) + '</button>' + window.v232Btn(d) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' + (D.length ? '' : '<div class="empty">' + esc(t('noRows')) + '</div>') + '</div>';
+  };
+
+  /* ---- dashboard: pending activation queue ---- */
+  var _pageDashboard = pageDashboard;
+  pageDashboard = function () {
+    _pageDashboard();
+    var pend = drivers().filter(function (d) { return (d.driverId || d.applicantId) && !isActive(d) && !/^(inactive|suspended|banned)$/i.test(String(d.accountStatus || '')); });
+    pend.sort(function (a, b) { return (submittedish(b) ? 1 : 0) - (submittedish(a) ? 1 : 0) || String(b.onboardingAt || '').localeCompare(String(a.onboardingAt || '')); });
+    var html = '<div class="panel v232-dash"><div class="tool"><h3 class="grow">' + esc(L('待激活司机', 'Pending activation')) + ' (' + pend.length + ')</h3><button class="link" data-go="onboarding">' + esc(t('goTo')) + ' ' + esc(L('入职', 'Onboarding')) + '</button></div>' +
+      (pend.length ? '<div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th><th>' + esc(t('colAccount')) + '</th><th>' + esc(t('colOnboarding')) + '</th><th>' + esc(L('银行与 W-9', 'Banking & W-9')) + '</th><th></th></tr></thead><tbody>' +
+      pend.slice(0, 15).map(function (d) { return '<tr class="clickable" data-key="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td><td>' + acctPill(d.accountStatus) + '</td><td>' + esc(d.onboarding || t('none')) + '</td><td>' + bankPill(d) + '</td><td><button class="link" data-view="' + esc(d.key) + '">' + esc(t('view')) + '</button>' + window.v232Btn(d) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty">' + esc(t('noRows')) + '</div>') + '</div>';
+    $('page').insertAdjacentHTML('beforeend', html);
+    $('page').querySelectorAll('.v232-dash [data-go]').forEach(function (b) { b.onclick = function () { location.hash = '#' + b.getAttribute('data-go'); }; });
+  };
+
+  var _route = route;
+  route = function (keep) {
+    if (!S.list) { $('page').innerHTML = '<div class="panel"><div class="spin-bar"><span class="spinner"></span><span>' + esc(L('正在加载司机数据…', 'Loading drivers…')) + '</span></div></div>'; return; }
+    _route(keep);
+    if (S.page === 'drivers' || S.page === 'banking' || S.page === 'dashboard') appendAfterView(document);
+  };
+})();
+
+
+/* ==================== v232 matching simplification ==================== */
+(function () {
+  var zh = function () { return S.lang === 'zh'; };
+  var L = function (z, e) { return zh() ? z : e; };
+  var st = document.createElement('style');
+  st.textContent = '.v232-pick{position:relative;min-width:260px}.v232-pick input{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px}' +
+    '.v232-opts{position:absolute;z-index:30;left:0;right:0;top:100%;background:#fff;border:1px solid #dbe3ee;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.12);max-height:240px;overflow:auto;display:none}' +
+    '.v232-opts.open{display:block}.v232-opts button{display:block;width:100%;text-align:left;border:0;background:#fff;padding:7px 10px;cursor:pointer;font-size:13px}.v232-opts button:hover{background:#eef5ff}' +
+    '.v232-match{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:7px 14px;font-weight:700;cursor:pointer;white-space:nowrap}.v232-match[disabled]{opacity:.5;cursor:not-allowed}' +
+    '.v232-adv{margin-top:12px}.v232-adv summary{cursor:pointer;color:#475569;font-weight:600}.v232-search{width:100%;max-width:420px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;box-sizing:border-box}';
+  document.head.appendChild(st);
+
+  function digits(s) { return String(s || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); }
+  function targets() { return drivers().filter(function (d) { return /^DEL-/.test(String(d.driverId || '')); }); }
+  function targetLabel(d) { return (d.name || '—') + ' · ' + d.driverId + ' · ' + (d.phone || ''); }
+  function findTarget(q) {
+    q = String(q || '').trim(); if (!q) return null;
+    var up = q.toUpperCase();
+    var byId = targets().find(function (d) { return String(d.driverId).toUpperCase() === up; });
+    if (byId) return byId;
+    var dg = digits(q);
+    if (dg.length === 10) { var byPh = targets().filter(function (d) { return digits(d.phone10 || d.phone) === dg; }); if (byPh.length === 1) return byPh[0]; }
+    var lab = targets().find(function (d) { return targetLabel(d) === q; });
+    return lab || null;
+  }
+  function optionsHtml(q) {
+    q = String(q || '').trim().toLowerCase(); var dg = digits(q);
+    var list = targets().filter(function (d) {
+      if (!q) return true;
+      return String(d.name || '').toLowerCase().indexOf(q) >= 0 || String(d.driverId).toLowerCase().indexOf(q) >= 0 || (dg && digits(d.phone10 || d.phone).indexOf(dg) >= 0);
+    }).slice(0, 30);
+    return list.map(function (d) { return '<button type="button" data-pick="' + esc(d.driverId) + '">' + esc(targetLabel(d)) + '</button>'; }).join('') || '<div style="padding:8px 10px;color:#64748b">' + esc(L('没有找到司机', 'No drivers found')) + '</div>';
+  }
+  function pickerHtml(id) {
+    return '<div class="v232-pick"><input type="text" id="' + esc(id) + '" autocomplete="off" placeholder="' + esc(L('搜索姓名 / 手机号 / DEL 司机号', 'Search name / phone / DEL driver ID')) + '"><div class="v232-opts"></div></div>';
+  }
+  document.addEventListener('input', function (e) {
+    var inp = e.target; if (!inp || inp.tagName !== 'INPUT' || !inp.closest || !inp.closest('.v232-pick')) return;
+    var box = inp.closest('.v232-pick').querySelector('.v232-opts'); if (!box) return; box.innerHTML = optionsHtml(inp.value); box.classList.add('open');
+    var row = inp.closest('tr'); if (row) { var b = row.querySelector('[data-v232match]'); if (b) b.disabled = !findTarget(inp.value); }
+  });
+  document.addEventListener('focusin', function (e) {
+    var inp = e.target; if (!inp || inp.tagName !== 'INPUT' || !inp.closest || !inp.closest('.v232-pick')) return;
+    var box = inp.closest('.v232-pick').querySelector('.v232-opts'); if (!box) return; box.innerHTML = optionsHtml(inp.value); box.classList.add('open');
+  });
+  document.addEventListener('click', function (e) {
+    var pk = e.target.closest && e.target.closest('[data-pick]');
+    if (pk) {
+      var wrap = pk.closest('.v232-pick'), inp = wrap.querySelector('input');
+      var d = targets().find(function (x) { return x.driverId === pk.getAttribute('data-pick'); });
+      inp.value = d ? targetLabel(d) : pk.getAttribute('data-pick');
+      wrap.querySelector('.v232-opts').classList.remove('open');
+      var row = inp.closest('tr'); if (row) { var b = row.querySelector('[data-v232match]'); if (b) b.disabled = false; }
+      return;
+    }
+    if (!(e.target.closest && e.target.closest('.v232-pick'))) document.querySelectorAll('.v232-opts.open').forEach(function (o) { o.classList.remove('open'); });
+    var m = e.target.closest && e.target.closest('[data-v232match]');
+    if (m) {
+      e.preventDefault(); e.stopPropagation();
+      var tr = m.closest('tr'), input = tr.querySelector('.v232-pick input');
+      var tgt = findTarget(input.value);
+      if (!tgt) { toast(L('请先从列表中选择要匹配的司机', 'Pick a driver from the list first'), 'err'); return; }
+      var key = m.getAttribute('data-v232match');
+      m.disabled = true; m.textContent = L('匹配中…', 'Matching…');
+      var t0m = performance.now();
+      api('POST', '/api/admin/action', { op: 'link_profile', key: key, driverId: tgt.driverId, confirm: true, replace: false }).then(function (r) {
+        S.perf.save = Math.round(performance.now() - t0m);
+        if (!r || !r.ok || r._status === 409 || r.code === 'conflict') {
+          toast(t('saveFailed') + ' (' + ((r && (r.code || r._status)) || '') + ')', 'err');
+          return;
+        }
+        var row = rowOf(key);
+        if (row) { row.binding = 'bound'; row.profileState = 'matched'; row.pendingClaimId = ''; row.linkIssues = (row.linkIssues || []).filter(function (i) { return !/claim|link_review/i.test(String(i)); }); }
+        if (S.list && Array.isArray(S.list.reviewLinks)) S.list.reviewLinks = S.list.reviewLinks.filter(function (rl) { return !((rl.candidates || []).indexOf(tgt.driverId) >= 0); });
+        if (S.list) lsSet(LS_LIST, { at: Date.now(), list: S.list });
+        toast(L('已匹配', 'Matched') + ' → ' + tgt.driverId, 'ok');
+        pageMatching();
+        loadList(false).then(function () { if ((location.hash || '').indexOf('matching') >= 0) pageMatching(); });
+      }).catch(function () { toast(t('saveFailed'), 'err'); }).then(function () {
+        if (m && m.isConnected) { m.disabled = false; m.textContent = L('确认匹配', 'Match'); }
+      });
+    }
+  }, true);
+
+  function isWeeklyLink(r) { return /weekly|attendance/i.test(String((r && (r.kind || r.source)) || '')); }
+  function nonWeeklyIssues(d) { return (d.linkIssues || []).filter(function (i) { return !/weekly|attendance/i.test(String(i)); }); }
+
+  var _profileKind = profileKind;
+  profileKind = function (d) {
+    if (d && (d.linkIssues || []).length && !nonWeeklyIssues(d).length && d.loginHealth !== 'needs_review' && d.profileState !== 'pending_review' && d.binding !== 'claim_pending' && !d.reviewCount) {
+      return _profileKind(Object.assign({}, d, { linkIssues: [] }));
+    }
+    return _profileKind(d);
+  };
+
+  pageMatching = function () {
+    var D = drivers();
+    var rows = [];
+    var seen = {};
+    function add(d, reason, extra) { if (!d || seen[d.key]) return; seen[d.key] = 1; rows.push({ d: d, reason: reason, extra: extra || '' }); }
+    D.filter(function (d) { return d.binding === 'claim_pending'; }).forEach(function (d) { add(d, L('待确认认领', 'Claim pending') + (d.pendingClaimId ? ' → ' + d.pendingClaimId : '')); });
+    ((S.list && S.list.reviewLinks) || []).filter(function (r) { return !isWeeklyLink(r); }).forEach(function (r) {
+      var cand = (r.candidates || [])[0];
+      var d = D.find(function (x) { return (r.candidates || []).indexOf(x.driverId) >= 0 || x.key === r.linkKey; });
+      if (d) add(d, L('资料关联待确认', 'Link needs review') + (cand ? ' → ' + cand : ''), r.linkKey);
+    });
+    D.filter(function (d) { var k = profileKind(d); return k === 'unclaimed' || k === 'review' || (d.profileState === 'pending_review'); }).forEach(function (d) {
+      add(d, profileKind(d) === 'unclaimed' ? L('未关联司机档案', 'Not linked to a driver profile') : L('档案需要核对', 'Profile needs review'));
+    });
+    var q = (S.v232mq || '').toLowerCase(), qd = digits(q);
+    var shown = rows.filter(function (r) { var d = r.d; return !q || String(d.name || '').toLowerCase().indexOf(q) >= 0 || String(d.key).toLowerCase().indexOf(q) >= 0 || String(d.driverId || '').toLowerCase().indexOf(q) >= 0 || (qd && digits(d.phone10 || d.phone).indexOf(qd) >= 0); });
+    $('page').innerHTML = head(L('待匹配司机', 'Drivers needing match'), L('找到司机，选择对应的 DEL 司机号，点「确认匹配」即可。', 'Find the driver, pick the matching DEL driver ID, and click Match.')) +
+      '<div class="panel"><div class="tool"><input class="v232-search" id="v232mq" value="' + esc(S.v232mq || '') + '" placeholder="' + esc(L('搜索姓名、手机号或 ID', 'Search name, phone or ID')) + '"><span class="grow"></span><b>' + shown.length + '</b></div>' +
+      (shown.length ? '<div class="scroll"><table><thead><tr><th>' + esc(t('colDriver')) + '</th><th>' + esc(t('colPhone')) + '</th><th>' + esc(L('原因', 'Reason')) + '</th><th>' + esc(L('匹配到司机', 'Match to driver')) + '</th><th></th></tr></thead><tbody>' +
+      shown.map(function (r, i) {
+        var d = r.d;
+        return '<tr data-mkey="' + esc(d.key) + '"><td>' + driverCell(d) + '</td><td>' + phoneCell(d) + '</td><td>' + esc(r.reason) + '</td><td>' + pickerHtml('v232pick' + i) + '</td><td><button type="button" class="v232-match" data-v232match="' + esc(d.key) + '" disabled>' + esc(L('确认匹配', 'Match')) + '</button> <button type="button" class="link" data-view="' + esc(d.key) + '" data-tab="profile">' + esc(t('view')) + '</button></td></tr>';
+      }).join('') + '</tbody></table></div>' : '<div class="empty">' + esc(L('没有待匹配的司机', 'No drivers need matching')) + '</div>') + '</div>';
+    var s = $('v232mq');
+    if (s) s.oninput = function () { S.v232mq = this.value; var pos = this.selectionStart; pageMatching(); var n = $('v232mq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } };
+  };
+
+  /* Link Profile modal: searchable picker, raw DEL ID / phone still allowed */
+  startLink = function (g, preset) {
+    var pre = preset ? (targets().find(function (d) { return d.driverId === preset; })) : null;
+    openModal('<h2>' + esc(t('linkProfile')) + '</h2><div class="form" style="grid-template-columns:1fr;gap:6px"><label>' + esc(L('目标司机（姓名 / 手机号 / DEL 司机号）', 'Target driver (name / phone / DEL driver ID)')) + '</label>' + pickerHtml('lkSearch') + '<input type="hidden" id="lkTarget" value="' + esc(preset || '') + '"><label>' + esc(t('replaceExisting')) + '</label><input type="checkbox" id="lkReplace"></div><div class="rowbtn"><button id="mCancel">' + esc(t('cancel') || 'Cancel') + '</button><button class="primary" id="mOk">' + esc(t('linkProfile')) + '</button></div>');
+    var inp = $('lkSearch'); if (inp) inp.value = pre ? targetLabel(pre) : (preset || '');
+    $('mCancel').onclick = closeModal;
+    $('mOk').onclick = function () {
+      var raw = ($('lkSearch') && $('lkSearch').value.trim()) || '';
+      var found = findTarget(raw);
+      var tgt = found ? found.driverId : raw.toUpperCase();
+      if (!found && /^\d{10,11}$/.test(digits(raw))) { toast(L('该手机号没有唯一对应的司机，请输入 DEL 司机号', 'Phone does not uniquely match a driver; enter the DEL driver ID'), 'err'); return; }
+      var rep = $('lkReplace').checked; if (!tgt) return;
+      var okBtn = $('mOk'); if (okBtn) { okBtn.disabled = true; okBtn.textContent = L('匹配中…', 'Matching…'); }
+      closeModal();
+      doAction({ op: 'link_profile', key: g.profile.key, driverId: tgt, confirm: true, replace: rep }, null, t('linked')).catch(function () { toast(t('saveFailed'), 'err'); });
+    };
+  };
+
+  /* Profile tab: tuck advanced actions */
+  function tidyProfile() {
+    if (!S.drawer || S.drawerTab !== 'profile') return;
+    var body = $('dBody'); if (!body || body.querySelector('.v232-adv')) return;
+    var adv = ['unlink', 'review', 'prev', 'recheck'].map(function (a) { return body.querySelector('[data-mact="' + a + '"]'); }).filter(Boolean);
+    if (!adv.length) return;
+    var det = document.createElement('details'); det.className = 'v232-adv';
+    det.innerHTML = '<summary>' + esc(L('高级操作', 'Advanced')) + '</summary><div class="rowbtn mt"></div>';
+    adv[0].parentNode.insertBefore(det, adv[0]);
+    adv.forEach(function (b) { det.querySelector('.rowbtn').appendChild(b); });
+    body.querySelectorAll('tr').forEach(function (tr) { if (/Weekly|每周排班|Attendance|出勤/.test((tr.cells[0] || {}).textContent || '')) tr.parentNode.removeChild(tr); });
+  }
+  var _rd = renderDrawer;
+  renderDrawer = function () { _rd(); tidyProfile(); };
+})();
+
 })();
