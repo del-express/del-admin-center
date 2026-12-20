@@ -786,6 +786,12 @@
       });
       $("langBtn").textContent = state.lang === "zh" ? "EN" : "中文";
       renderDriversTable();
+      if (state.activeDriverId && !$("drawerBackdrop").classList.contains("hidden")) {
+        const cur = state.drivers.find(x => x.id === state.activeDriverId);
+        if (cur) renderDrawerContent(cur);
+        const bc = state.bankDetailCache;
+        if (bc) renderBankDetail(bc.d, bc.bd, bc.fresh, bc.failed);
+      }
     }
 
     function showLogin() {
@@ -961,6 +967,7 @@
       state.activeDriverId = driverId;
       renderDrawerContent(d);
       state.bankReveal = {};
+      state.bankDetailCache = null;
       $("drBankDetail").innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 0;">${state.lang === "zh" ? "正在读取银行 / W-9 详情…" : "Loading Bank & W-9 details…"}</div>`;
       setDrawerTab("profile");
       $("drawerBackdrop").classList.remove("hidden");
@@ -1144,6 +1151,7 @@
       html += row(L.pdf, pdfOk ? `<a href="${esc(pdf)}" target="_blank" rel="noopener noreferrer">${esc(L.open)}</a>` : "-");
       html += row(L.submitted, esc(bd.submitted_at || "-"));
       html += `<div style="color:var(--muted);font-size:12px;margin-top:10px;">${esc(L.note)}</div>`;
+      state.bankDetailCache = { d, bd, fresh, failed };
       const box = $("drBankDetail");
       box.innerHTML = html;
       box.querySelectorAll(".bd-toggle").forEach(btn => btn.onclick = () => {
