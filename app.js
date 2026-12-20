@@ -195,7 +195,7 @@ function kpiMatch(d, k) {
   if (k === 'active') return d.accountStatus === 'Active';
   if (k === 'pendingReview') return d.accountStatus === 'Pending Review';
   if (k === 'missingBank') return !((/Submitted/.test(d.bank) || d.finance === 'approved') && d.finance !== 'need_bank_info');
-  if (k === 'profileIssues') return (d.linkIssues || []).length > 0 || ['needs_review', 'unclaimed', 'blocked'].indexOf(d.loginHealth) >= 0 || ['pending_review', 'unclaimed', 'no_profile', 'applicant'].indexOf(d.profileState) >= 0;
+  if (k === 'profileIssues') return profileIssueKeys().has(String(d.key));
   if (k === 'weeklyNotSubmitted') return !d.weeklyThisWeek;
   return true;
 }
@@ -252,8 +252,32 @@ function filteredDrivers() {
   var val = function (d, c) { return { name: (d.name || '').toLowerCase(), phone: d.phone10 || '', account: d.accountStatus || '', profile: profileKind(d), onboarding: d.onboarding || '', banking: bankKind(d), weekly: !!d.weeklyThisWeek }[c]; };
   return rows.slice().sort(function (a, b) { var x = val(a, S.sort.col), y = val(b, S.sort.col); var ex = x === '' || x === undefined, ey = y === '' || y === undefined; if (ex !== ey) return ex ? 1 : -1; if (typeof x === 'boolean') { x = x ? 1 : 0; y = y ? 1 : 0; } return (x > y ? 1 : x < y ? -1 : ((a.name || '') > (b.name || '') ? 1 : -1)) * S.sort.dir; });
 }
+/* v238: KPI cards are computed from the displayed drivers[] with exactly the predicates used by the card click filter. */
+function profileIssueKeys() {
+  var D = drivers(), keys = new Set();
+  D.forEach(function (d) {
+    var k = profileKind(d);
+    if (d.binding === 'claim_pending' || k === 'unclaimed' || k === 'review' || d.profileState === 'pending_review') keys.add(String(d.key));
+  });
+  ((S.list && S.list.reviewLinks) || []).filter(function (r) { return !/weekly|attendance/i.test(String((r && (r.kind || r.source)) || '')); }).forEach(function (r) {
+    var d = D.find(function (x) { return (r.candidates || []).indexOf(x.driverId) >= 0 || x.key === r.linkKey; });
+    if (d) keys.add(String(d.key));
+  });
+  return keys;
+}
+function kpiFromRows() {
+  var D = drivers(), pi = profileIssueKeys();
+  return {
+    total: D.length,
+    active: D.filter(function (d) { return d.accountStatus === 'Active'; }).length,
+    pendingReview: D.filter(function (d) { return d.accountStatus === 'Pending Review'; }).length,
+    missingBank: D.filter(function (d) { return !((/Submitted/.test(d.bank) || d.finance === 'approved') && d.finance !== 'need_bank_info'); }).length,
+    profileIssues: D.filter(function (d) { return pi.has(String(d.key)); }).length,
+    weeklyNotSubmitted: D.filter(function (d) { return !d.weeklyThisWeek; }).length
+  };
+}
 function kpiCards(active, opts) {
-  var k = (S.list && S.list.kpi) || {};
+  var k = kpiFromRows();
   var hideProf = opts && opts.hideProfileIssues;
   var items = [['', 'kpiTotal', 'total', 'drivers', 'blue'], ['active', 'kpiActive', 'active', 'check', 'green'], ['pendingReview', 'kpiPending', 'pendingReview', 'clock', 'orange'], ['missingBank', 'kpiMissingBank', 'missingBank', 'bank', 'orange'], ['profileIssues', 'kpiProfileIssues', 'profileIssues', 'link', 'red'], ['weeklyNotSubmitted', 'kpiWeekly', 'weeklyNotSubmitted', 'calendar', 'gray']].filter(function (it) {
     if (isProd() && it[0] === 'weeklyNotSubmitted') return false;
@@ -1448,6 +1472,89 @@ window.DEL_ADMIN_DEBUG = { state: S };
   }
   var _rd = renderDrawer;
   renderDrawer = function () { _rd(); tidyProfile(); };
+
+  /* ---- v238: Driver License preview in Profile tab (lazy, admin-auth fetch, blob URLs) ---- */
+  var DL_CACHE = {};   // key|side|size -> objectURL
+  var DL_PENDING = {};
+  window.__dlPerf = window.__dlPerf || [];
+  function dlInfo(g) {
+    var p = (g && g.profile) || {}, row = findRow(p.key) || (p.driverId && findRow(p.driverId)) || {};
+    var dl = (g && g.dl) || null;
+    return { front: dl ? !!dl.front : !!row.dlFront, back: dl ? !!dl.back : !!row.dlBack, exp: (dl && dl.exp) || row.dlExp || '' };
+  }
+  function dlFetch(key, side, size) {
+    var ck = key + '|' + side + '|' + size;
+    if (DL_CACHE[ck]) return Promise.resolve({ url: DL_CACHE[ck], ms: 0, cached: true });
+    if (DL_PENDING[ck]) return DL_PENDING[ck];
+    var t0 = performance.now();
+    var h = {}; if (S.token) h.Authorization = 'Bearer ' + S.token;
+    DL_PENDING[ck] = fetch(API + '/api/admin/dl-photo?key=' + encodeURIComponent(key) + '&side=' + side + '&size=' + size, { headers: h }).then(function (r) {
+      if (!r.ok) throw new Error('dl_' + r.status);
+      return r.blob();
+    }).then(function (b) {
+      var url = URL.createObjectURL(b);
+      DL_CACHE[ck] = url;
+      delete DL_PENDING[ck];
+      return { url: url, ms: Math.round(performance.now() - t0), cached: false };
+    }).catch(function (e) { delete DL_PENDING[ck]; throw e; });
+    return DL_PENDING[ck];
+  }
+  function dlCardHtml(g) {
+    var info = dlInfo(g);
+    var zh = S.lang === 'zh';
+    var slot = function (side, label) {
+      var has = info[side];
+      return '<div class="dl-slot" data-dlside="' + side + '" style="flex:1;min-width:0"><div style="font-weight:600;margin-bottom:6px;color:#344054">' + esc(label) + '</div>' +
+        (has ? '<div class="dl-box" style="height:150px;border:1px solid #e4e7ec;border-radius:10px;background:linear-gradient(90deg,#f2f4f7,#f9fafb);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:zoom-in"><span class="muted" style="font-size:12px">' + esc(zh ? '载入中…' : 'Loading…') + '</span></div>'
+             : '<div class="dl-box" style="height:150px;border:1px dashed #d0d5dd;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#98a2b3;font-size:13px">' + esc(zh ? '暂无驾照照片' : 'No license photo') + '</div>') + '</div>';
+    };
+    return '<div class="panel dl-card" id="dlCard" style="margin-top:14px;padding:14px"><div class="line" style="margin-bottom:10px"><h3 style="margin:0">' + esc(zh ? '驾照照片 / Driver License' : 'Driver License') + '</h3><span class="grow"></span>' +
+      (info.exp ? '<small class="muted">' + esc((zh ? '驾照到期：' : 'DL exp: ') + info.exp) + '</small>' : '') + '</div>' +
+      ((info.front || info.back) ? '<div style="display:flex;gap:12px">' + slot('front', zh ? '正面 Front' : 'Front') + slot('back', zh ? '反面 Back' : 'Back') + '</div>'
+        : '<div class="note gray" style="margin:0">' + esc(zh ? '暂无驾照照片' : 'No license photo') + '</div>') + '</div>';
+  }
+  function dlOpenLarge(key, side) {
+    var zh = S.lang === 'zh';
+    var box = document.createElement('div');
+    box.id = 'dlZoom';
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px';
+    box.innerHTML = '<div style="color:#fff;font-size:13px">' + esc(zh ? '加载大图…' : 'Loading…') + '</div>';
+    box.onclick = function () { box.remove(); };
+    document.body.appendChild(box);
+    dlFetch(key, side, 'l').then(function (r) {
+      if (!document.body.contains(box)) return;
+      box.innerHTML = '<img alt="" src="' + r.url + '" style="max-width:94vw;max-height:88vh;border-radius:8px;background:#fff">';
+      window.__dlPerf.push({ side: side, size: 'l', ms: r.ms, cached: r.cached });
+    }).catch(function () { if (document.body.contains(box)) box.innerHTML = '<div style="color:#fff">' + esc(zh ? '大图加载失败' : 'Failed to load') + '</div>'; });
+  }
+  function dlMount() {
+    if (!S.drawer || S.drawerTab !== 'profile') return;
+    var body = $('dBody'); if (!body || body.querySelector('#dlCard')) return;
+    var g = S.drawer, p = g.profile || {};
+    var key = p.key;
+    body.insertAdjacentHTML('beforeend', dlCardHtml(g));
+    var info = dlInfo(g);
+    ['front', 'back'].forEach(function (side) {
+      if (!info[side]) return;
+      var slotEl = body.querySelector('.dl-slot[data-dlside="' + side + '"] .dl-box');
+      if (!slotEl) return;
+      dlFetch(key, side, 't').then(function (r) {
+        if (!document.body.contains(slotEl)) return;
+        var img = new Image();
+        img.alt = '';
+        img.style.cssText = 'max-width:100%;max-height:150px;object-fit:contain;display:block';
+        img.onload = function () { window.__dlPerf.push({ side: side, size: 't', ms: r.ms, cached: r.cached, w: img.naturalWidth }); };
+        img.src = r.url;
+        slotEl.innerHTML = '';
+        slotEl.appendChild(img);
+        slotEl.onclick = function (e) { e.stopPropagation(); dlOpenLarge(key, side); };
+      }).catch(function () { if (document.body.contains(slotEl)) slotEl.innerHTML = '<span class="muted" style="font-size:12px">' + esc(S.lang === 'zh' ? '照片暂不可用' : 'Photo unavailable') + '</span>'; });
+    });
+  }
+  var _rdDl = renderDrawer;
+  renderDrawer = function () { _rdDl(); dlMount(); };
+  var _closeDl = closeDrawer;
+  closeDrawer = function () { _closeDl(); var z = document.getElementById('dlZoom'); if (z) z.remove(); };
 })();
 
 })();
