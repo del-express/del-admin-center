@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEL Admin Center · 正式环境 (v240-d1)</title>
+  <title>DEL Admin Center · 正式环境 (v241-d1)</title>
   <meta name="robots" content="noindex, nofollow" />
-  <script src="config.js?v=240d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
+  <script src="config.js?v=241d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
   <style>
     :root {
       --navy: #173953;
@@ -211,6 +211,10 @@
       background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer;
     }
     .dtab.active { color: var(--navy); border-bottom-color: var(--navy); }
+    .bd-row { display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--border); font-size:13px; }
+    .bd-label { width:150px; flex:none; color:var(--muted); }
+    .bd-value { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; word-break:break-all; }
+    .bd-secret { min-width:110px; letter-spacing:0.5px; }
     .drawer-body { flex: 1; overflow-y: auto; padding: 18px 20px 28px; }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
     .section-title { font-size: 13px; font-weight: 700; color: var(--navy); margin: 16px 0 10px; }
@@ -432,13 +436,12 @@
             <table>
               <thead>
                 <tr>
-                  <th>司机</th>
-                  <th>手机号</th>
-                  <th>状态</th>
-                  <th>入职</th>
-                  <th>银行</th>
-                  <th>W-9</th>
-                  <th>快捷操作</th>
+                  <th data-i18n="colDriver">司机</th>
+                  <th data-i18n="colPhone">手机号</th>
+                  <th data-i18n="colStatus">状态</th>
+                  <th data-i18n="colOnboarding">入职</th>
+                  <th data-i18n="colBankW9">银行 / W-9</th>
+                  <th data-i18n="colActions">快捷操作</th>
                 </tr>
               </thead>
               <tbody id="driversTbody"></tbody>
@@ -526,6 +529,7 @@
 
       <div class="drawer-tabs">
         <button class="dtab active" data-dtab="profile">Profile 资料与驾照</button>
+        <button class="dtab" data-dtab="bank">银行 / W-9</button>
         <button class="dtab" data-dtab="progress">Progress 4步进度</button>
         <button class="dtab" data-dtab="audit">Audit 操作记录</button>
       </div>
@@ -591,6 +595,11 @@
           </div>
         </div>
 
+        <!-- BANK / W-9 TAB -->
+        <div id="dtab-bank" class="hidden">
+          <div id="drBankDetail"></div>
+        </div>
+
         <!-- PROGRESS TAB -->
         <div id="dtab-progress" class="hidden">
           <div id="progressSteps" class="step-list"></div>
@@ -654,6 +663,12 @@
         kpiPending: "待审核",
         kpiMissingBank: "缺银行",
         kpiMatch: "待匹配",
+        colDriver: "司机",
+        colPhone: "手机号",
+        colStatus: "状态",
+        colOnboarding: "入职",
+        colBankW9: "银行 / W-9",
+        colActions: "快捷操作",
       },
       en: {
         loginTitle: "DEL Admin Center v2",
@@ -674,6 +689,12 @@
         kpiPending: "Pending Review",
         kpiMissingBank: "Missing Bank",
         kpiMatch: "Match Queue",
+        colDriver: "Driver",
+        colPhone: "Phone",
+        colStatus: "Status",
+        colOnboarding: "Onboarding",
+        colBankW9: "Bank & W-9",
+        colActions: "Actions",
       }
     };
 
@@ -851,6 +872,26 @@
       });
     }
 
+    // 银行 / W-9 合并口径：填银行信息必有 W-9，单列展示，不再单独显示 W-9 是/否
+    function bankW9State(d) {
+      const st = String(d.bank_status || "").trim().toLowerCase();
+      if (st === "submitted") return "submitted";
+      if (st.includes("review") || st.includes("pending") || st.includes("核对")) return "review";
+      return "missing";
+    }
+    function bankW9Label(kind) {
+      const zh = state.lang === "zh";
+      if (kind === "submitted") return zh ? "已提交" : "Submitted";
+      if (kind === "review") return zh ? "待核对" : "Needs Review";
+      return zh ? "缺失" : "Missing";
+    }
+    function bankW9Cell(d) {
+      const kind = bankW9State(d);
+      const cls = kind === "submitted" ? "b-yes" : kind === "review" ? "b-pending" : "b-miss";
+      const last4 = (kind !== "missing" && d.bank_last4) ? ` <span class="mono" style="margin-left:4px;color:#334155;">•••• ${esc(d.bank_last4)}</span>` : "";
+      return `<span class="badge ${cls}">${bankW9Label(kind)}</span>${last4}`;
+    }
+
     function renderDriversTable() {
       const allRows = getFilteredDrivers();
       const totalPages = Math.max(1, Math.ceil(allRows.length / state.pageSize));
@@ -870,15 +911,12 @@
       }
       const tbody = $("driversTbody");
       if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">当前筛选下暂无司机记录</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:28px;">${state.lang === "zh" ? "当前筛选下暂无司机记录" : "No drivers match the current filter"}</td></tr>`;
         return;
       }
       tbody.innerHTML = rows.map(d => {
         const isAct = d.status === "Active";
-        const bankHtml = d.bank_status === "Submitted"
-          ? `<span class="badge b-yes">已提交</span> ${d.bank_last4 ? `<span class="mono" style="margin-left:4px;color:#334155;">•••• ${esc(d.bank_last4)}</span>` : ""}`
-          : `<span class="badge b-miss">未提交</span>`;
-        const w9Html = d.w9_on_file ? `<span class="badge b-yes">是</span>` : `<span class="badge b-no">否</span>`;
+        const bankHtml = bankW9Cell(d);
         const onbHtml = d.onboarding_status === "Submitted"
           ? `<span class="badge b-yes">已提交</span>`
           : `<span class="badge b-no">未提交</span>`;
@@ -893,7 +931,6 @@
           <td>${statusBadge(d.status)}</td>
           <td>${onbHtml}</td>
           <td>${bankHtml}</td>
-          <td>${w9Html}</td>
           <td>
             <button class="btn btn-sm ${btnCls} quick-status-btn" data-id="${esc(d.id)}" data-next="${isAct ? "Inactive" : "Active"}">${btnLabel}</button>
           </td>
@@ -923,6 +960,8 @@
       if (!d) return;
       state.activeDriverId = driverId;
       renderDrawerContent(d);
+      state.bankReveal = {};
+      $("drBankDetail").innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 0;">${state.lang === "zh" ? "正在读取银行 / W-9 详情…" : "Loading Bank & W-9 details…"}</div>`;
       setDrawerTab("profile");
       $("drawerBackdrop").classList.remove("hidden");
       const openMs = Math.max(1, Math.round(performance.now() - t0));
@@ -932,7 +971,11 @@
       api(`/api/admin/drivers/${encodeURIComponent(driverId)}`).then(detail => {
         if (state.activeDriverId !== driverId) return;
         renderDrawerAudit(detail.audit_logs || []);
-      }).catch(() => {});
+        if (detail.driver) renderBankDetail(d, detail.bank_details || null, detail.driver);
+      }).catch(() => {
+        if (state.activeDriverId !== driverId) return;
+        renderBankDetail(d, null, null, true);
+      });
     }
 
     function renderDrawerContent(d) {
@@ -953,9 +996,12 @@
       $("editStatus").value = d.status || "Onboarding";
       $("editDlExp").value = d.dl_exp || "";
 
-      $("drBankSummary").innerHTML = d.bank_status === "Submitted"
-        ? `银行：<strong>已提交</strong> ${d.bank_last4 ? `(•••• ${esc(d.bank_last4)})` : ""} · W-9：<strong>${d.w9_on_file ? "已提交" : "未提交"}</strong>`
-        : `银行：<strong style="color:var(--red)">未提交</strong> · W-9：<strong>${d.w9_on_file ? "已提交" : "未提交"}</strong>`;
+      {
+        const kind = bankW9State(d);
+        const l4 = (kind !== "missing" && d.bank_last4) ? ` <span class="mono">•••• ${esc(d.bank_last4)}</span>` : "";
+        const color = kind === "missing" ? ' style="color:var(--red)"' : "";
+        $("drBankSummary").innerHTML = `${state.lang === "zh" ? "银行 / W-9" : "Bank & W-9"}：<strong${color}>${bankW9Label(kind)}</strong>${l4}`;
+      }
 
       renderDlCard("Front", d.dl_front_key, d.dl_front_large_key || d.dl_front_key, "驾照正面 DL Front");
       renderDlCard("Back", d.dl_back_key, d.dl_back_large_key || d.dl_back_key, "驾照反面 DL Back");
@@ -999,7 +1045,7 @@
     function renderProgressSteps(d) {
       const steps = [
         { num: 1, title: "入职资料提交", desc: d.onboarding_submitted_at ? `提交于 ${fmtEst(d.onboarding_submitted_at)}` : "尚未提交入职表", done: d.onboarding_status === "Submitted" },
-        { num: 2, title: "银行与 W-9", desc: d.bank_status === "Submitted" ? `银行已交 (${d.bank_last4 ? "•••• " + d.bank_last4 : "已登记"}) · W-9 ${d.w9_on_file ? "是" : "否"}` : "缺少银行资料", done: d.bank_status === "Submitted" && !!d.w9_on_file },
+        { num: 2, title: state.lang === "zh" ? "银行 / W-9" : "Bank & W-9", desc: bankW9State(d) === "missing" ? (state.lang === "zh" ? "缺少银行 / W-9 资料" : "Bank & W-9 info missing") : `${bankW9Label(bankW9State(d))}${d.bank_last4 ? " (•••• " + d.bank_last4 + ")" : ""}`, done: bankW9State(d) === "submitted" },
         { num: 3, title: "APP 注册", desc: d.app_registered ? "已完成配送 APP 注册" : "未标记 APP 注册", done: !!d.app_registered, field: "app_registered" },
         { num: 4, title: "SOP 培训考核", desc: d.sop_passed ? "已通过 SOP 培训考核" : "未标记 SOP 通过", done: !!d.sop_passed, field: "sop_passed" },
       ];
@@ -1037,9 +1083,95 @@
       `).join("");
     }
 
+    function maskNum(v) {
+      const s = String(v || "");
+      if (!s) return "-";
+      return "•••• " + s.slice(-4);
+    }
+    function acctTypeLabel(v) {
+      const s = String(v || "").trim();
+      if (!s) return "-";
+      const zh = state.lang === "zh";
+      if (/saving/i.test(s)) return zh ? "储蓄账户 Savings" : "Savings";
+      if (/check/i.test(s)) return zh ? "支票账户 Checking" : "Checking";
+      return s;
+    }
+    function renderBankDetail(d, bd, fresh, failed) {
+      const zh = state.lang === "zh";
+      const src = fresh || d;
+      const kind = bankW9State(src);
+      const L = zh ? {
+        title: "银行 / W-9 详情", status: "银行 / W-9 状态", payee: "收款人姓名", bank: "开户行", type: "账户类型",
+        routing: "Routing Number", account: "Account Number", w9: "W-9 状态", signed: "W-9 签署日期", pdf: "W-9 PDF",
+        submitted: "提交时间", show: "显示", hide: "隐藏", copy: "一键复制", copied: "已复制", none: "该司机暂无银行 / W-9 明细记录",
+        notCollected: "未采集（银行表未包含此项）", open: "打开 W-9 PDF", failed: "详情读取失败，请稍后重试", yes: "已签署", no: "未签署",
+        note: "完整账号默认脱敏，仅管理员登录后可查看；请勿外传。"
+      } : {
+        title: "Bank & W-9 Details", status: "Bank & W-9 Status", payee: "Payee Name", bank: "Bank Name", type: "Account Type",
+        routing: "Routing Number", account: "Account Number", w9: "W-9 Status", signed: "W-9 Signed Date", pdf: "W-9 PDF",
+        submitted: "Submitted At", show: "Show", hide: "Hide", copy: "Copy", copied: "Copied", none: "No Bank & W-9 details on file for this driver",
+        notCollected: "Not collected (not in bank form)", open: "Open W-9 PDF", failed: "Could not load details, please retry", yes: "Signed", no: "Not signed",
+        note: "Full numbers are masked by default and visible only to signed-in admins. Do not share."
+      };
+      const row = (label, valueHtml) => `<div class="bd-row"><div class="bd-label">${esc(label)}</div><div class="bd-value">${valueHtml}</div></div>`;
+      const statusHtml = bankW9Cell(src);
+      let html = `<div class="section-title" style="margin-top:0;">${esc(L.title)}</div>`;
+      if (!bd) {
+        html += row(L.status, statusHtml);
+        html += `<div style="color:var(--muted);font-size:13px;padding:10px 0;">${esc(failed ? L.failed : L.none)}</div>`;
+        $("drBankDetail").innerHTML = html;
+        return;
+      }
+      const reveal = state.bankReveal || (state.bankReveal = {});
+      const secret = (field, val) => {
+        if (!val) return "-";
+        const shown = !!reveal[field];
+        return `<span class="mono bd-secret" data-field="${field}">${shown ? esc(val) : esc(maskNum(val))}</span>` +
+          `<button type="button" class="btn btn-sm btn-outline bd-toggle" data-field="${field}">${esc(shown ? L.hide : L.show)}</button>` +
+          `<button type="button" class="btn btn-sm btn-outline bd-copy" data-field="${field}">${esc(L.copy)}</button>`;
+      };
+      const w9Signed = bd.w9_certified ? /^(yes|y|true|1|是)$/i.test(String(bd.w9_certified).trim()) : !!src.w9_on_file;
+      const pdf = String(bd.w9_pdf_url || "");
+      const pdfOk = /^https:\/\/(drive|docs)\.google\.com\//.test(pdf);
+      html += row(L.status, statusHtml);
+      html += row(L.payee, esc(bd.payee_name || "-"));
+      html += row(L.bank, bd.bank_name ? esc(bd.bank_name) : `<span style="color:var(--muted)">${esc(L.notCollected)}</span>`);
+      html += row(L.type, esc(acctTypeLabel(bd.account_type)));
+      html += row(L.routing, secret("routing", bd.routing_number));
+      html += row(L.account, secret("account", bd.account_number));
+      html += row(L.w9, `<span class="badge ${w9Signed ? "b-yes" : "b-no"}">${esc(w9Signed ? L.yes : L.no)}</span>`);
+      html += row(L.signed, esc(bd.w9_signed_date || "-"));
+      html += row(L.pdf, pdfOk ? `<a href="${esc(pdf)}" target="_blank" rel="noopener noreferrer">${esc(L.open)}</a>` : "-");
+      html += row(L.submitted, esc(bd.submitted_at || "-"));
+      html += `<div style="color:var(--muted);font-size:12px;margin-top:10px;">${esc(L.note)}</div>`;
+      const box = $("drBankDetail");
+      box.innerHTML = html;
+      box.querySelectorAll(".bd-toggle").forEach(btn => btn.onclick = () => {
+        const f = btn.dataset.field;
+        reveal[f] = !reveal[f];
+        renderBankDetail(d, bd, fresh, failed);
+      });
+      box.querySelectorAll(".bd-copy").forEach(btn => btn.onclick = async () => {
+        const f = btn.dataset.field;
+        const val = f === "routing" ? bd.routing_number : bd.account_number;
+        try {
+          await navigator.clipboard.writeText(String(val || ""));
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = String(val || "");
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand("copy"); } catch {}
+          ta.remove();
+        }
+        btn.textContent = L.copied;
+        setTimeout(() => { btn.textContent = L.copy; }, 1500);
+      });
+    }
+
     function setDrawerTab(tab) {
       document.querySelectorAll(".dtab").forEach(b => b.classList.toggle("active", b.dataset.dtab === tab));
       $("dtab-profile").classList.toggle("hidden", tab !== "profile");
+      $("dtab-bank").classList.toggle("hidden", tab !== "bank");
       $("dtab-progress").classList.toggle("hidden", tab !== "progress");
       $("dtab-audit").classList.toggle("hidden", tab !== "audit");
     }
