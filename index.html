@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEL Admin Center · 正式环境 (v241-d1)</title>
+  <title>DEL Admin Center · 正式环境 (v242-d1)</title>
   <meta name="robots" content="noindex, nofollow" />
-  <script src="config.js?v=241d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
+  <script src="config.js?v=242d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
   <style>
     :root {
       --navy: #173953;
@@ -308,7 +308,7 @@
   <!-- LOGIN VIEW -->
   <div id="loginView" class="login-wrap">
     <div class="login-card">
-      <div class="login-badge">DEL Core v2 · Cloudflare D1 毫秒级预览</div>
+      <div class="login-badge">DEL Core v2 · Cloudflare D1 毫秒级正式版</div>
       <h1 data-i18n="loginTitle">DEL Admin Center v2</h1>
       <p data-i18n="loginSub">零 Google Sheets 等待 · 全链路毫秒级统一主后端</p>
       <form id="loginForm">
@@ -373,8 +373,8 @@
             </div>
             <div class="ov-card">
               <h3>Google Sheets 自动备份</h3>
-              <p>支持 Cron 每小时自动单向备份，或随时点击下方按钮触发同步（当前预览站仅执行 Dry-Run，不触碰正式表）。</p>
-              <button id="runBackupBtn" class="btn btn-primary btn-sm">立即同步到 Sheets (Dry-Run)</button>
+              <p>已开启一键 CSV 导出；指定独立备份 Google Sheets 后可自动每小时单向同步（不会改写原正式业务表）。</p>
+              <button id="runBackupBtn" class="btn btn-primary btn-sm">生成备份快照</button>
             </div>
             <div class="ov-card">
               <h3>新司机实时上传驾照测速</h3>
@@ -847,7 +847,7 @@
       state.storageBackend = data.storage_backend || "kv";
       $("storageInfo").textContent = state.storageBackend === "r2"
         ? "证件：Cloudflare R2"
-        : "证件：KV 预览（R2 就绪）";
+        : "证件：加密 KV 存储（R2 就绪）";
       $("kpi-total").textContent = state.kpi.total;
       $("kpi-active").textContent = state.kpi.active;
       $("kpi-pending").textContent = state.kpi.pending_review;
@@ -868,7 +868,7 @@
       return state.drivers.filter(d => {
         if (state.kpiFilter === "active" && d.status !== "Active") return false;
         if (state.kpiFilter === "pending_review" && d.status !== "Pending Review") return false;
-        if (state.kpiFilter === "missing_bank" && d.bank_status === "Submitted") return false;
+        if (state.kpiFilter === "missing_bank" && !isMissingBankInfo(d)) return false;
         if (wh !== "ALL" && d.warehouse !== wh) return false;
         if (q) {
           const hay = `${d.id} ${d.full_name} ${d.phone} ${d.email}`.toLowerCase();
@@ -879,22 +879,32 @@
     }
 
     // 银行 / W-9 合并口径：填银行信息必有 W-9，单列展示，不再单独显示 W-9 是/否
+    // v242：是否具备实际银行 / W-9 明细（Payments 明细或后四位）
+    function hasBankDetails(d) {
+      if (d.has_bank_details !== undefined && d.has_bank_details !== null) return Number(d.has_bank_details) === 1;
+      return !!(d.bank_last4 && String(d.bank_last4).trim());
+    }
+    function isMissingBankInfo(d) {
+      if (d.bank_status !== "Submitted") return true;
+      return !hasBankDetails(d);
+    }
     function bankW9State(d) {
       const st = String(d.bank_status || "").trim().toLowerCase();
-      if (st === "submitted") return "submitted";
+      if (st === "submitted") return hasBankDetails(d) ? "submitted" : "nodetail";
       if (st.includes("review") || st.includes("pending") || st.includes("核对")) return "review";
       return "missing";
     }
     function bankW9Label(kind) {
       const zh = state.lang === "zh";
       if (kind === "submitted") return zh ? "已提交" : "Submitted";
+      if (kind === "nodetail") return zh ? "缺银行信息" : "Missing Bank Info";
       if (kind === "review") return zh ? "待核对" : "Needs Review";
       return zh ? "缺失" : "Missing";
     }
     function bankW9Cell(d) {
       const kind = bankW9State(d);
-      const cls = kind === "submitted" ? "b-yes" : kind === "review" ? "b-pending" : "b-miss";
-      const last4 = (kind !== "missing" && d.bank_last4) ? ` <span class="mono" style="margin-left:4px;color:#334155;">•••• ${esc(d.bank_last4)}</span>` : "";
+      const cls = kind === "submitted" ? "b-yes" : (kind === "review" || kind === "nodetail") ? "b-pending" : "b-miss";
+      const last4 = (kind !== "missing" && kind !== "nodetail" && d.bank_last4) ? ` <span class="mono" style="margin-left:4px;color:#334155;">•••• ${esc(d.bank_last4)}</span>` : "";
       return `<span class="badge ${cls}">${bankW9Label(kind)}</span>${last4}`;
     }
 
@@ -1005,8 +1015,8 @@
 
       {
         const kind = bankW9State(d);
-        const l4 = (kind !== "missing" && d.bank_last4) ? ` <span class="mono">•••• ${esc(d.bank_last4)}</span>` : "";
-        const color = kind === "missing" ? ' style="color:var(--red)"' : "";
+        const l4 = (kind !== "missing" && kind !== "nodetail" && d.bank_last4) ? ` <span class="mono">•••• ${esc(d.bank_last4)}</span>` : "";
+        const color = kind === "missing" ? ' style="color:var(--red)"' : kind === "nodetail" ? ' style="color:var(--amber)"' : "";
         $("drBankSummary").innerHTML = `${state.lang === "zh" ? "银行 / W-9" : "Bank & W-9"}：<strong${color}>${bankW9Label(kind)}</strong>${l4}`;
       }
 
@@ -1052,7 +1062,7 @@
     function renderProgressSteps(d) {
       const steps = [
         { num: 1, title: "入职资料提交", desc: d.onboarding_submitted_at ? `提交于 ${fmtEst(d.onboarding_submitted_at)}` : "尚未提交入职表", done: d.onboarding_status === "Submitted" },
-        { num: 2, title: state.lang === "zh" ? "银行 / W-9" : "Bank & W-9", desc: bankW9State(d) === "missing" ? (state.lang === "zh" ? "缺少银行 / W-9 资料" : "Bank & W-9 info missing") : `${bankW9Label(bankW9State(d))}${d.bank_last4 ? " (•••• " + d.bank_last4 + ")" : ""}`, done: bankW9State(d) === "submitted" },
+        { num: 2, title: state.lang === "zh" ? "银行 / W-9" : "Bank & W-9", desc: bankW9State(d) === "missing" ? (state.lang === "zh" ? "缺少银行 / W-9 资料" : "Bank & W-9 info missing") : bankW9State(d) === "nodetail" ? (state.lang === "zh" ? "缺银行信息：老主表曾标记提交，但系统查无银行 / W-9 明细" : "Missing bank info: legacy record marked submitted, but no Bank & W-9 details found") : `${bankW9Label(bankW9State(d))}${d.bank_last4 ? " (•••• " + d.bank_last4 + ")" : ""}`, done: bankW9State(d) === "submitted" },
         { num: 3, title: "APP 注册", desc: d.app_registered ? "已完成配送 APP 注册" : "未标记 APP 注册", done: !!d.app_registered, field: "app_registered" },
         { num: 4, title: "SOP 培训考核", desc: d.sop_passed ? "已通过 SOP 培训考核" : "未标记 SOP 通过", done: !!d.sop_passed, field: "sop_passed" },
       ];
@@ -1125,7 +1135,11 @@
       let html = `<div class="section-title" style="margin-top:0;">${esc(L.title)}</div>`;
       if (!bd) {
         html += row(L.status, statusHtml);
-        html += `<div style="color:var(--muted);font-size:13px;padding:10px 0;">${esc(failed ? L.failed : L.none)}</div>`;
+        if (!failed && kind === "nodetail") {
+          html += `<div style="color:var(--amber);background:var(--amber-bg);border-radius:8px;font-size:13px;padding:10px 12px;margin-top:10px;">${zh ? "老主表曾标记提交，但系统查无银行 / W-9 明细，需司机补交。" : "The legacy record was marked submitted, but no Bank / W-9 details were found. The driver needs to resubmit."}</div>`;
+        } else {
+          html += `<div style="color:var(--muted);font-size:13px;padding:10px 0;">${esc(failed ? L.failed : L.none)}</div>`;
+        }
         $("drBankDetail").innerHTML = html;
         return;
       }
