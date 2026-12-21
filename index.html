@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEL Admin Center · 正式环境 (v247-d1)</title>
+  <title>DEL Admin Center · 正式环境 (v248-d1)</title>
   <meta name="robots" content="noindex, nofollow" />
-  <script src="config.js?v=247d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
+  <script src="config.js?v=248d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
   <style>
     :root {
       --navy: #173953;
@@ -2052,6 +2052,7 @@
         const base = res.mode === "create" ? "已代填排班" : "排班已保存";
         const ss = res.sheet_sync;
         if (ss && ss.skipped && ss.reason === "preview_isolated") showToast("预览模式已保存，未写正式表");
+        else if (ss && ss.async) showToast("已保存，正在后台同步 Google Sheet");
         else if (ss && ss.ok) showToast("已保存并同步到 Google Sheet（" + ss.ms + " ms）");
         else if (ss && ss.skipped) showToast(base + "到 Admin，但未配置 Google Sheet 同步");
         else if (ss) showToast("已保存到 Admin，但同步 Google Sheet 失败：" + (ss.detail || ss.code || "未知原因"));
