@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEL Admin Center · 正式环境 (v245-d1)</title>
+  <title>DEL Admin Center · 正式环境 (v246-d1)</title>
   <meta name="robots" content="noindex, nofollow" />
-  <script src="config.js?v=245d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
+  <script src="config.js?v=246d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
   <style>
     :root {
       --navy: #173953;
@@ -353,6 +353,32 @@
     .ws-other { background: #fef9c3; color: #854d0e; }
     .ws-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
     .ws-table td { vertical-align: middle; }
+
+    /* v246-d1：管理员编辑排班弹窗 */
+    .ws-edit-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.4); z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .ws-edit-modal { width: 100%; max-width: 560px; background: #fff; border-radius: 12px; box-shadow: 0 20px 45px rgba(0,0,0,0.22); padding: 18px 20px; }
+    .ws-edit-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .ws-edit-head strong { font-size: 16px; color: var(--navy); }
+    .ws-edit-who { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+    .ws-edit-days { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .ws-edit-row { display: flex; align-items: center; gap: 10px; }
+    .ws-edit-row .ws-edit-day { width: 92px; font-size: 12.5px; color: #334155; font-weight: 600; }
+    .ws-edit-row .ws-edit-day span { color: #94a3b8; font-weight: 400; margin-left: 4px; }
+    .ws-edit-opts { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .ws-edit-opts button { border: 0; border-right: 1px solid var(--border); background: #fff; padding: 5px 14px; font-size: 12.5px; cursor: pointer; color: #475569; min-width: 62px; }
+    .ws-edit-opts button:last-child { border-right: 0; }
+    .ws-edit-opts button.active[data-lv="off"] { background: #e2e8f0; color: #334155; font-weight: 700; }
+    .ws-edit-opts button.active[data-lv="100+"] { background: #dbeafe; color: #1d4ed8; font-weight: 700; }
+    .ws-edit-opts button.active[data-lv="150+"] { background: #dcfce7; color: #166534; font-weight: 700; }
+    .ws-edit-opts button.active[data-lv="200+"] { background: #ede9fe; color: #6d28d9; font-weight: 700; }
+    .ws-edit-note-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .ws-edit-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .ws-edit-forecast { font-size: 13px; color: #9a3412; font-weight: 700; }
+    .ws-edit-actions { display: flex; gap: 8px; }
+    /* v246-d1：本周合计列与预计总货量行 */
+    .ws-days th.ws-total-col, .ws-days td.ws-total-col { background: #eef4fa; font-weight: 700; color: var(--navy); border-left: 1px solid var(--border); }
+    .ws-days tr.ws-forecast td { background: #fff7e6; font-weight: 800; color: #9a3412; border-top: 2px solid #fdba74; font-size: 13px; }
+    .ws-days tr.ws-forecast td.ws-total-col { background: #ffedd5; color: #7c2d12; font-size: 14px; }
     .ws-table td:first-child, .ws-table th:first-child { white-space: nowrap; }
     .ws-actions { display: flex; gap: 6px; white-space: nowrap; }
     .ws-empty { text-align: center; color: var(--muted); padding: 22px 0; }
@@ -752,6 +778,28 @@
       </div>
       <div class="lightbox-body">
         <img id="lightboxImg" src="" alt="Driver License" />
+      </div>
+    </div>
+  </div>
+
+
+  <!-- v246-d1：管理员编辑排班弹窗 -->
+  <div id="wsEditBackdrop" class="ws-edit-backdrop hidden">
+    <div class="ws-edit-modal" role="dialog" aria-modal="true" aria-labelledby="wsEditTitle">
+      <div class="ws-edit-head">
+        <strong id="wsEditTitle">编辑排班</strong>
+        <button type="button" id="wsEditClose" class="btn btn-outline btn-sm">关闭</button>
+      </div>
+      <div id="wsEditWho" class="ws-edit-who"></div>
+      <div id="wsEditDays" class="ws-edit-days"></div>
+      <label class="ws-edit-note-label" for="wsEditNote">备注（可选）</label>
+      <input id="wsEditNote" class="input" type="text" maxlength="500" placeholder="例如：司机 WhatsApp 提前报备改班" />
+      <div class="ws-edit-foot">
+        <div id="wsEditForecast" class="ws-edit-forecast"></div>
+        <div class="ws-edit-actions">
+          <button type="button" id="wsEditCancel" class="btn btn-outline btn-sm">取消</button>
+          <button type="button" id="wsEditSave" class="btn btn-primary btn-sm">保存</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1840,10 +1888,16 @@
       $("wsKpiInactive").textContent = (s.inactive_submitted ?? 0) + (s.other_submitted ?? 0);
 
       const days = s.days || {};
-      const head = '<tr><th>档位</th>' + WS_DAY_KEYS.map((k, i) => '<th>' + WS_DAY_ZH[i] + '<span class="ws-date">' + esc(((d.week_dates || {})[k] || "").slice(5).replace("-", "/")) + '</span></th>').join("") + '</tr>';
-      const line = (label, key, cls) => '<tr><td>' + label + '</td>' + WS_DAY_KEYS.map(k => '<td class="' + (cls || "") + '">' + ((days[k] || {})[key] ?? 0) + '</td>').join("") + '</tr>';
+      // v246-d1：每日预计货量 = 100+ 人数×100 + 150+ 人数×150 + 200+ 人数×200；后端未返回时前端兜底计算
+      const wsForecastDay = (k) => { const x = days[k] || {}; return (x.forecast_volume !== undefined && x.forecast_volume !== null) ? Number(x.forecast_volume) : ((x["100+"] || 0) * 100 + (x["150+"] || 0) * 150 + (x["200+"] || 0) * 200); };
+      const wsSumDays = (key) => WS_DAY_KEYS.reduce((acc, k) => acc + (((days[k] || {})[key]) || 0), 0);
+      const wsForecastTotal = () => (s.totals && s.totals.forecast_volume_total !== undefined && s.totals.forecast_volume_total !== null) ? Number(s.totals.forecast_volume_total) : WS_DAY_KEYS.reduce((acc, k) => acc + wsForecastDay(k), 0);
+      const wsFmtVol = (n) => { n = Number(n) || 0; return n > 0 ? n.toLocaleString("en-US") + "+" : "0"; };
+      const head = '<tr><th>档位</th>' + WS_DAY_KEYS.map((k, i) => '<th>' + WS_DAY_ZH[i] + '<span class="ws-date">' + esc(((d.week_dates || {})[k] || "").slice(5).replace("-", "/")) + '</span></th>').join("") + '<th class="ws-total-col">本周合计</th></tr>';
+      const line = (label, key, cls) => '<tr><td>' + label + '</td>' + WS_DAY_KEYS.map(k => '<td class="' + (cls || "") + '">' + ((days[k] || {})[key] ?? 0) + '</td>').join("") + '<td class="ws-total-col">' + wsSumDays(key) + '</td></tr>';
       let body = line("出勤人数", "working", "ws-working") + line('<span class="ws-badge ws-100">100+</span>', "100+") + line('<span class="ws-badge ws-150">150+</span>', "150+") + line('<span class="ws-badge ws-200">200+</span>', "200+") + line('<span class="ws-badge ws-off">休息</span>', "off");
       if (WS_DAY_KEYS.some(k => ((days[k] || {}).other || 0) > 0)) body += line('<span class="ws-badge ws-other">其他</span>', "other");
+      body += '<tr class="ws-forecast"><td>预计总货量 (Forecast)</td>' + WS_DAY_KEYS.map(k => '<td>' + esc(wsFmtVol(wsForecastDay(k))) + '</td>').join("") + '<td class="ws-total-col">' + esc(wsFmtVol(wsForecastTotal())) + '</td></tr>';
       $("wsDaysTable").innerHTML = '<thead>' + head + '</thead><tbody>' + body + '</tbody>';
 
       document.querySelectorAll("#wsFilters button").forEach(b => b.classList.toggle("active", b.dataset.wsf === wsState.filter));
@@ -1858,11 +1912,12 @@
         const submitCell = r.submitted
           ? esc(fmtEst(r.submitted_at)) + '<div class="ws-sub">确认码 ' + esc(r.confirmation_code || "未留存") + (r.note ? " · 备注 " + esc(r.note) : "") + '</div>'
           : '<span style="color:#94a3b8;">—</span>';
+        const edit = '<button type="button" class="btn btn-outline btn-sm ws-edit" data-did="' + esc(r.driver_id) + '">编辑排班</button>';
         const unlock = r.submitted && r.schedule_id != null
           ? '<button type="button" class="btn btn-outline btn-sm ws-unlock" data-sid="' + esc(r.schedule_id) + '" data-did="' + esc(r.driver_id) + '">解锁重填</button>'
           : "";
         const view = r.in_roster ? '<button type="button" class="btn btn-outline btn-sm ws-view" data-did="' + esc(r.driver_id) + '">查看档案</button>' : "";
-        return '<tr data-driver-id="' + esc(r.driver_id) + '"><td>' + esc(r.driver_id) + '</td><td>' + esc(r.name || "—") + '</td><td>' + (r.in_roster ? statusBadge(r.status) : '<span class="badge b-inactive">未在司机库</span>') + '</td>' + dayCells + '<td>' + submitCell + '</td><td><div class="ws-actions">' + view + unlock + '</div></td></tr>';
+        return '<tr data-driver-id="' + esc(r.driver_id) + '"><td>' + esc(r.driver_id) + '</td><td>' + esc(r.name || "—") + '</td><td>' + (r.in_roster ? statusBadge(r.status) : '<span class="badge b-inactive">未在司机库</span>') + '</td>' + dayCells + '<td>' + submitCell + '</td><td><div class="ws-actions">' + view + edit + unlock + '</div></td></tr>';
       }).join("");
     }
 
@@ -1887,6 +1942,18 @@
           r.note || "",
         ].map(wsCsvCell).join(","));
       }
+      // v246-d1：底部附本周整体每日汇总（不受筛选影响，司机明细列结构不变）
+      const sd = (d.summary && d.summary.days) || {};
+      const sumKey = (key) => WS_DAY_KEYS.reduce((acc, k) => acc + (((sd[k] || {})[key]) || 0), 0);
+      const fcDay = (k) => { const x = sd[k] || {}; return (x.forecast_volume !== undefined && x.forecast_volume !== null) ? Number(x.forecast_volume) : ((x["100+"] || 0) * 100 + (x["150+"] || 0) * 150 + (x["200+"] || 0) * 200); };
+      const fcTotal = (d.summary && d.summary.totals && d.summary.totals.forecast_volume_total !== undefined) ? Number(d.summary.totals.forecast_volume_total) : WS_DAY_KEYS.reduce((acc, k) => acc + fcDay(k), 0);
+      const vol = (n) => { n = Number(n) || 0; return n > 0 ? n.toLocaleString("en-US") + "+" : "0"; };
+      lines.push("");
+      lines.push(["本周每日汇总（全部司机）", "", "", "", d.week_start, d.week_end, "", ...WS_DAY_ZH, "本周合计"].map(wsCsvCell).join(","));
+      for (const [label, key] of [["出勤人数", "working"], ["100+ 人数", "100+"], ["150+ 人数", "150+"], ["200+ 人数", "200+"], ["休息人数", "off"]]) {
+        lines.push([label, "", "", "", "", "", "", ...WS_DAY_KEYS.map(k => (sd[k] || {})[key] ?? 0), sumKey(key)].map(wsCsvCell).join(","));
+      }
+      lines.push(["预计总货量 (Forecast)", "", "", "", "", "", "", ...WS_DAY_KEYS.map(k => vol(fcDay(k))), vol(fcTotal)].map(wsCsvCell).join(","));
       const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -1928,12 +1995,84 @@
       $("wsTbody").addEventListener("click", (e) => {
         const v = e.target.closest(".ws-view");
         if (v) { openDriverDrawer(v.dataset.did); return; }
+        const ed = e.target.closest(".ws-edit");
+        if (ed) { openWsEdit(ed.dataset.did); return; }
         const u = e.target.closest(".ws-unlock");
         if (u) unlockWeeklyScheduleRow(u.dataset.sid, u.dataset.did);
       });
     }
     // ===== /v245-d1 =====
 
+    // ===== v246-d1：管理员编辑排班 =====
+    const wsEdit = { driverId: null, days: {}, saving: false };
+    const WS_EDIT_LEVELS = [["off", "休息"], ["100+", "100+"], ["150+", "150+"], ["200+", "200+"]];
+    function wsEditForecast() {
+      return WS_DAY_KEYS.reduce((acc, k) => acc + (parseInt(wsEdit.days[k], 10) || 0), 0);
+    }
+    function wsFmtVolEdit(n) { n = Number(n) || 0; return n > 0 ? n.toLocaleString("en-US") + "+" : "0"; }
+    function renderWsEditDays() {
+      const d = wsState.data || {};
+      $("wsEditDays").innerHTML = WS_DAY_KEYS.map((k, i) => {
+        const date = ((d.week_dates || {})[k] || "").slice(5).replace("-", "/");
+        return '<div class="ws-edit-row"><div class="ws-edit-day">' + WS_DAY_ZH[i] + '<span>' + esc(date) + '</span></div><div class="ws-edit-opts" data-day="' + k + '">' +
+          WS_EDIT_LEVELS.map(([lv, label]) => '<button type="button" data-lv="' + lv + '"' + (wsEdit.days[k] === lv ? ' class="active"' : "") + '>' + label + '</button>').join("") +
+          '</div></div>';
+      }).join("");
+      const missing = WS_DAY_KEYS.filter(k => !wsEdit.days[k]).length;
+      $("wsEditForecast").textContent = "修改后周总预计货量：" + wsFmtVolEdit(wsEditForecast()) + (missing ? "（还有 " + missing + " 天未选择）" : "");
+      $("wsEditSave").disabled = missing > 0 || wsEdit.saving;
+    }
+    function openWsEdit(driverId) {
+      const d = wsState.data;
+      const row = d && (d.rows || []).find(r => r.driver_id === driverId);
+      if (!row) return;
+      wsEdit.driverId = driverId;
+      wsEdit.saving = false;
+      wsEdit.days = {};
+      for (const k of WS_DAY_KEYS) {
+        const lv = row.submitted && row.days ? row.days[k] : null;
+        if (lv === "off" || lv === "100+" || lv === "150+" || lv === "200+") wsEdit.days[k] = lv;
+      }
+      $("wsEditTitle").textContent = row.submitted ? "编辑排班" : "代填排班";
+      $("wsEditWho").textContent = (row.name ? row.name + " · " : "") + driverId + " · " + d.week_start + " ~ " + d.week_end + (row.submitted ? "" : " · 当前未提交，保存后记为已提交");
+      $("wsEditNote").value = row.note || "";
+      renderWsEditDays();
+      $("wsEditBackdrop").classList.remove("hidden");
+    }
+    function closeWsEdit() { $("wsEditBackdrop").classList.add("hidden"); wsEdit.driverId = null; }
+    async function saveWsEdit() {
+      if (!wsEdit.driverId || wsEdit.saving) return;
+      const days = {};
+      for (const k of WS_DAY_KEYS) { if (!wsEdit.days[k]) { showToast("请为每一天选择档位"); return; } days[k.toLowerCase()] = wsEdit.days[k]; }
+      wsEdit.saving = true;
+      $("wsEditSave").disabled = true;
+      try {
+        const res = await api("/api/admin/weekly-schedules", { method: "PUT", body: JSON.stringify({ driver_id: wsEdit.driverId, week: wsState.week, days, note: $("wsEditNote").value }) });
+        closeWsEdit();
+        showToast(res.mode === "create" ? "已代填排班" : "排班已保存");
+        await loadWeeklySchedule(wsState.week);
+      } catch (err) {
+        wsEdit.saving = false;
+        renderWsEditDays();
+        showToast("保存失败：" + err.message);
+      }
+    }
+    function initWsEditUi() {
+      if (!$("wsEditBackdrop")) return;
+      $("wsEditDays").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-lv]");
+        if (!b) return;
+        const day = b.parentElement.dataset.day;
+        wsEdit.days[day] = b.dataset.lv;
+        renderWsEditDays();
+      });
+      $("wsEditClose").addEventListener("click", closeWsEdit);
+      $("wsEditCancel").addEventListener("click", closeWsEdit);
+      $("wsEditSave").addEventListener("click", saveWsEdit);
+      $("wsEditBackdrop").addEventListener("click", (e) => { if (e.target === $("wsEditBackdrop")) closeWsEdit(); });
+    }
+    // ===== /v246-d1 =====
+    initWsEditUi();
     initWeeklyScheduleUi();
 
     // Boot check
