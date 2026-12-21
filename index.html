@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEL Admin Center · 正式环境 (v248-d1)</title>
+  <title>DEL Admin Center · 正式环境 (v249-d1)</title>
   <meta name="robots" content="noindex, nofollow" />
   <script src="config.js?v=248d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
   <style>
@@ -669,7 +669,7 @@
           <div id="drIdSub" style="font-size:12px;color:var(--muted);margin-top:2px;">-</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <button id="drToggleStatusBtn" class="btn btn-sm btn-outline">-</button>
+          <button id="drViewDriverBtn" class="btn btn-sm btn-outline" type="button">查看司机端（只读）</button> <button id="drToggleStatusBtn" class="btn btn-sm btn-outline">-</button>
           <button id="drCloseBtn" class="btn btn-sm btn-outline" aria-label="关闭">✕</button>
         </div>
       </div>
@@ -712,7 +712,10 @@
                 <option value="Pending Review">Pending Review（待审核）</option>
                 <option value="Onboarding">Onboarding（入职中）</option>
                 <option value="Inactive">Inactive（已停用）</option>
-              </select>
+              
+              <option value="Suspended">Suspended（暂停派线）</option>
+              <option value="Banned">Banned（永久停用）</option>
+            </select>
             </div>
             <div>
               <label class="field-label">驾照有效期 DL Exp</label>
@@ -723,6 +726,8 @@
             <div id="drBankSummary" style="font-size:12.5px;color:#334155;"></div>
             <button id="saveProfileBtn" class="btn btn-primary btn-sm">保存修改</button>
           </div>
+          <!-- v249-d1: 资格考试成绩（独占一行，避免换行挤压） -->
+          <div id="drExamSummary" style="font-size:12.5px;color:#334155;padding:8px 0 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
 
           <!-- v244-d1：司机登录密码 -->
           <div id="drCredCard" class="cred-card"></div>
@@ -1233,14 +1238,14 @@
         hintUnset: "目前未设置密码。司机首次登录需短信验证后自行设置，或由管理员直接输入 6 位数字密码供测试。",
         hintSet: "密码默认隐藏，仅管理员登录后可查看；修改后该司机即可用新密码登录。",
         ph: "输入 6 位数字密码", save: "保存密码", clear: "清空重置", loading: "正在读取…",
-        bad: "请输入 6 位数字密码", saved: "密码已保存", cleared: "密码已清空，恢复为未设置", fail: "操作失败，请重试", updated: "更新于",
+        bad: "请输入 6 位数字密码", saved: "密码已保存", cleared: "密码已清空，恢复为未设置", fail: "操作失败，请重试", updated: "更新于", hashOnly: "已设置（单向加密保护，不可查看明文）", by: "来源", hintHashOnly: "司机本人通过短信验证自行设置，系统只保存单向加密结果，无法查看明文；如需处理可由管理员重新设置或清空重置。",
         confirmClear: "确定清空该司机的登录密码吗？清空后恢复为未设置。"
       } : {
         title: "Driver Login Password (My Driver Center)", unset: "Not Set", set: "Set", show: "Show", hide: "Hide", copy: "Copy", copied: "Copied",
         hintUnset: "No password set yet. On first login the driver sets one after SMS verification, or an admin can enter a 6-digit password here for testing.",
         hintSet: "Hidden by default and visible only to signed-in admins. After a change the driver can log in with the new password.",
         ph: "Enter 6-digit password", save: "Save Password", clear: "Clear & Reset", loading: "Loading…",
-        bad: "Please enter a 6-digit numeric password", saved: "Password saved", cleared: "Password cleared (back to Not Set)", fail: "Action failed, please retry", updated: "Updated",
+        bad: "Please enter a 6-digit numeric password", saved: "Password saved", cleared: "Password cleared (back to Not Set)", fail: "Action failed, please retry", updated: "Updated", hashOnly: "Set (one-way encrypted, cannot be viewed)", by: "By", hintHashOnly: "Set by the driver after SMS verification. Only a one-way hash is stored, so the password cannot be viewed; an admin can set a new one or clear it.",
         confirmClear: "Clear this driver's login password? It will return to Not Set."
       };
     }
@@ -1254,16 +1259,18 @@
       }
       const isSet = !!cred.password_set;
       const pw = cred.password == null ? "" : String(cred.password);
+      const hashOnly = isSet && (!pw || cred.password_mode === "hash_only");
       const reveal = !!state.credReveal;
       let statusHtml = isSet
-        ? `<span class="badge b-yes" id="credBadge">${esc(L.set)}</span><span class="mono cred-pw" id="credPw">${reveal && pw ? esc(pw) : "••••••"}</span>` +
-          (pw ? `<button type="button" class="btn btn-sm btn-outline" id="credToggleBtn">${esc(reveal ? L.hide : L.show)}</button><button type="button" class="btn btn-sm btn-outline" id="credCopyBtn">${esc(L.copy)}</button>` : "")
+        ? (hashOnly ? `<span class="badge b-yes" id="credBadge">${esc(L.hashOnly)}</span>` : `<span class="badge b-yes" id="credBadge">${esc(L.set)}</span><span class="mono cred-pw" id="credPw">${reveal && pw ? esc(pw) : "••••••"}</span>`) +
+          (pw && !hashOnly ? `<button type="button" class="btn btn-sm btn-outline" id="credToggleBtn">${esc(reveal ? L.hide : L.show)}</button><button type="button" class="btn btn-sm btn-outline" id="credCopyBtn">${esc(L.copy)}</button>` : "")
         : `<span class="badge b-unset" id="credBadge">${esc(L.unset)}</span>`;
       const upd = isSet && cred.updated_at ? ` <span style="color:var(--muted);font-size:11.5px;">${esc(L.updated)} ${esc(fmtEst(cred.updated_at))}</span>` : "";
+      const byHtml = isSet && cred.updated_by ? ` <span style="color:var(--muted);font-size:11.5px;">${esc(L.by)} ${esc(cred.updated_by)}</span>` : "";
       box.innerHTML = `
         <div class="cred-head"><span class="cred-title">${esc(L.title)}</span></div>
-        <div class="cred-status">${statusHtml}${upd}</div>
-        <div class="cred-hint">${esc(isSet ? L.hintSet : L.hintUnset)}</div>
+        <div class="cred-status">${statusHtml}${upd}${byHtml}</div>
+        <div class="cred-hint">${esc(isSet ? (hashOnly ? L.hintHashOnly : L.hintSet) : L.hintUnset)}</div>
         <div class="cred-edit">
           <input id="credInput" class="input mono" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="${esc(L.ph)}" />
           <button type="button" class="btn btn-sm btn-primary" id="credSaveBtn">${esc(L.save)}</button>
@@ -1322,6 +1329,8 @@
       state.credReveal = false;
       state.credCache = null;
       renderCredCard(driverId, null, true);
+      state.examCache = null;
+      renderExamSummary(driverId);
       state.billsCache = null;
       renderBills(null, false);
       $("drBankDetail").innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 0;">${state.lang === "zh" ? "正在读取银行 / W-9 详情…" : "Loading Bank & W-9 details…"}</div>`;
@@ -1339,13 +1348,61 @@
         renderBills(state.billsCache.bills, false);
         state.credCache = { driverId, cred: detail.credential || { password_set: false, password: null, updated_at: null } };
         renderCredCard(driverId, state.credCache.cred, false);
+        state.examCache = { driverId, exam: detail.sopExam || null };
+        renderExamSummary(driverId);
       }).catch(() => {
         if (state.activeDriverId !== driverId) return;
         renderBankDetail(d, null, null, true);
         renderBills(null, true);
         renderCredCard(driverId, { password_set: false, password: null, updated_at: null }, false);
+        state.examCache = { driverId, exam: null };
+        renderExamSummary(driverId);
       });
     }
+
+    // ===== v249-d1：Profile 资料与驾照 Tab 显示资格考试成绩（只读） =====
+    function examEtDate(iso) {
+      if (!iso) return "";
+      try { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)); } catch { return String(iso).slice(0, 10); }
+    }
+    function examScoreText(x) {
+      if (!x) return "";
+      return `${Number(x.score) || 0}% (${Number(x.correct) || 0}/${Number(x.total) || 0})`;
+    }
+    function renderExamSummary(driverId) {
+      const el = $("drExamSummary");
+      if (!el) return;
+      const zh = state.lang === "zh";
+      const label = zh ? "资格考试" : "SOP Exam";
+      const c = state.examCache;
+      const muted = (t) => `${label}：<span style="color:var(--muted)">${esc(t)}</span>`;
+      if (!c || c.driverId !== driverId) { el.innerHTML = muted(zh ? "读取中…" : "Loading…"); return; }
+      const ex = c.exam;
+      if (!ex) { el.innerHTML = muted(zh ? "暂无法读取" : "Unavailable"); return; }
+      const sep = ` <span style="color:var(--muted)">·</span> `;
+      const n = Number(ex.attempts) || 0;
+      const cnt = zh ? `共 ${n} 次` : `${n} attempt${n === 1 ? "" : "s"}`;
+      let badge, parts = [];
+      if (ex.status === "passed") {
+        badge = `<span class="badge b-yes">${zh ? "已通过" : "Passed"}</span>`;
+        if (ex.bestPassed) {
+          parts.push(`<span style="white-space:nowrap">${zh ? "最高通过成绩" : "Best passing score"} <strong>${esc(examScoreText(ex.bestPassed))}</strong></span>`);
+          const dt = examEtDate(ex.passedAt || ex.bestPassed.at);
+          if (dt) parts.push(`<span style="white-space:nowrap">${zh ? "通过日期" : "Passed on"} <span class="mono">${esc(dt)}</span></span>`);
+        } else if (ex.adminVerified) {
+          parts.push(zh ? "后台标记通过（无考试记录）" : "Marked passed by admin (no exam record)");
+        }
+        if (n) parts.push(cnt);
+      } else if (ex.status === "failed") {
+        badge = `<span class="badge b-pending">${zh ? "未通过" : "Not passed"}</span>`;
+        if (ex.bestAny) parts.push(`<span style="white-space:nowrap">${zh ? "最高分" : "Best score"} <strong>${esc(examScoreText(ex.bestAny))}</strong></span>`);
+        parts.push(cnt);
+      } else {
+        badge = `<span class="badge b-no">${zh ? "未考试" : "Not taken"}</span>`;
+      }
+      el.innerHTML = `${label}：${badge}` + (parts.length ? sep + parts.join(sep) : "");
+    }
+    // ===== /v249-d1 =====
 
     function renderDrawerContent(d) {
       $("drName").textContent = d.full_name;
@@ -1357,6 +1414,24 @@
       tBtn.textContent = isAct ? "停用司机" : "一键激活";
       tBtn.className = `btn btn-sm ${isAct ? "btn-danger-outline" : "btn-success"}`;
       tBtn.onclick = () => toggleDriverStatus(d.id, isAct ? "Inactive" : "Active");
+      const vBtn = $("drViewDriverBtn");
+      if (vBtn) {
+        vBtn.textContent = state.lang === "zh" ? "查看司机端（只读）" : "View as Driver (Read-Only)";
+        vBtn.onclick = async () => {
+          vBtn.disabled = true;
+          try {
+            const res = await api(`/api/admin/drivers/${encodeURIComponent(d.id)}/view-ticket`, { method: "POST" });
+            if (res && res.url) {
+              window.open(res.url, "_blank", "noopener");
+              showToast(state.lang === "zh" ? "已签发 60 秒一次性只读链接" : "Opened 60s read-only driver view");
+            }
+          } catch (err) {
+            showToast("签发失败：" + (err && err.message || err));
+          } finally {
+            vBtn.disabled = false;
+          }
+        };
+      }
 
       $("editName").value = d.full_name || "";
       $("editPhone").value = d.phone || "";
@@ -1375,6 +1450,7 @@
       renderDlCard("Front", d.dl_front_key, d.dl_front_large_key || d.dl_front_key, "驾照正面 DL Front");
       renderDlCard("Back", d.dl_back_key, d.dl_back_large_key || d.dl_back_key, "驾照反面 DL Back");
       renderProgressSteps(d);
+      renderExamSummary(d.id);
     }
 
     function renderDlCard(side, key, largeKey, title) {
