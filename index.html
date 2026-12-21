@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEL Admin Center · 正式环境 (v244-d1)</title>
+  <title>DEL Admin Center · 正式环境 (v245-d1)</title>
   <meta name="robots" content="noindex, nofollow" />
-  <script src="config.js?v=244d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
+  <script src="config.js?v=245d1" onerror="window.DEL_ADMIN_CONFIG=window.DEL_ADMIN_CONFIG||{API_BASE:'',ENV_LABEL:'prod'}"></script>
   <style>
     :root {
       --navy: #173953;
@@ -323,6 +323,40 @@
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .form-grid, .dl-grid { grid-template-columns: 1fr; }
     }
+
+    /* v245-d1：每周排班 */
+    .ws-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ws-toolbar label { font-size: 12.5px; color: var(--muted); }
+    .ws-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .ws-kpi { background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 12px 16px; box-shadow: var(--shadow); }
+    .ws-kpi .k { font-size: 12px; color: var(--muted); }
+    .ws-kpi .v { font-size: 22px; font-weight: 700; color: var(--navy); margin-top: 2px; }
+    .ws-kpi .v.green { color: #15803d; } .ws-kpi .v.amber { color: #b45309; } .ws-kpi .v.slate { color: #475569; }
+    .ws-days-card { padding: 12px 14px; margin-bottom: 14px; }
+    .ws-days-title { font-size: 13px; font-weight: 700; color: var(--navy); margin-bottom: 8px; }
+    .ws-days { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .ws-days th, .ws-days td { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+    .ws-days th:first-child, .ws-days td:first-child { text-align: left; color: #475569; }
+    .ws-days th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+    .ws-days td.ws-working { font-weight: 700; color: var(--navy); }
+    .ws-days .ws-date { display: block; font-size: 11px; color: #94a3b8; font-weight: 400; }
+    .ws-filters { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .ws-filters button { border: 0; background: #fff; padding: 6px 12px; font-size: 12.5px; cursor: pointer; color: #475569; border-right: 1px solid var(--border); }
+    .ws-filters button:last-child { border-right: 0; }
+    .ws-filters button.active { background: var(--navy); color: #fff; }
+    .ws-badge { display: inline-block; min-width: 46px; padding: 2px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; text-align: center; white-space: nowrap; }
+    .ws-off { background: #f1f5f9; color: #64748b; }
+    .ws-100 { background: #dbeafe; color: #1d4ed8; }
+    .ws-150 { background: #dcfce7; color: #166534; }
+    .ws-200 { background: #ede9fe; color: #6d28d9; }
+    .ws-none { background: #fff7ed; color: #c2410c; border: 1px dashed #fdba74; }
+    .ws-other { background: #fef9c3; color: #854d0e; }
+    .ws-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .ws-table td { vertical-align: middle; }
+    .ws-table td:first-child, .ws-table th:first-child { white-space: nowrap; }
+    .ws-actions { display: flex; gap: 6px; white-space: nowrap; }
+    .ws-empty { text-align: center; color: var(--muted); padding: 22px 0; }
+    @media (max-width: 900px) { .ws-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   </style>
 </head>
 <body>
@@ -367,6 +401,7 @@
           <span data-i18n="navMatch">档案匹配</span>
           <span id="navMatchBadge" class="nav-badge hidden">0</span>
         </button>
+        <button class="nav-item" data-nav="schedule"><span data-i18n="navSchedule">每周排班</span></button>
         <button class="nav-item" data-nav="audit"><span data-i18n="navAudit">审计日志</span></button>
 
         <div class="sidebar-foot">
@@ -478,6 +513,65 @@
         </section>
 
         <!-- MATCH QUEUE TAB -->
+        <!-- v245-d1：WEEKLY SCHEDULE TAB -->
+        <section id="sec-schedule" class="hidden">
+          <div class="page-head">
+            <div>
+              <h2>每周排班 / Weekly Schedule</h2>
+              <div class="page-sub" id="wsSub">读取 Driver Center 提交到 D1 的司机每周排班 · 周一至周日（美东时间）</div>
+            </div>
+            <div class="ws-toolbar">
+              <label for="wsWeekSelect">周次</label>
+              <select id="wsWeekSelect" class="input select-sm" aria-label="选择周次"></select>
+              <button id="wsRefreshBtn" class="btn btn-outline btn-sm">刷新</button>
+              <button id="wsExportBtn" class="btn btn-primary btn-sm">一键导出 CSV</button>
+            </div>
+          </div>
+
+          <div class="ws-kpis">
+            <div class="ws-kpi"><div class="k">在职已提交</div><div class="v green" id="wsKpiActiveSub">-</div></div>
+            <div class="ws-kpi"><div class="k">在职未提交</div><div class="v amber" id="wsKpiActiveNot">-</div></div>
+            <div class="ws-kpi"><div class="k">该周总提交</div><div class="v" id="wsKpiTotal">-</div></div>
+            <div class="ws-kpi"><div class="k">停用 / 其他已提交</div><div class="v slate" id="wsKpiInactive">-</div></div>
+          </div>
+
+          <div class="card ws-days-card">
+            <div class="ws-days-title">每日出勤概览（周一～周日）</div>
+            <div style="overflow-x:auto;">
+              <table class="ws-days" id="wsDaysTable"></table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="ws-filters" id="wsFilters">
+                  <button type="button" data-wsf="all" class="active">全部</button>
+                  <button type="button" data-wsf="submitted">已提交</button>
+                  <button type="button" data-wsf="active_not">在职未提交</button>
+                </div>
+                <input id="wsSearch" class="input search-input" type="search" placeholder="搜索姓名 / 手机号 / Driver ID..." />
+              </div>
+              <div id="wsCountMeta" class="count-meta">显示 0 / 0 位司机</div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="ws-table">
+                <thead>
+                  <tr>
+                    <th>Driver ID</th>
+                    <th>姓名</th>
+                    <th>在职状态</th>
+                    <th>周一</th><th>周二</th><th>周三</th><th>周四</th><th>周五</th><th>周六</th><th>周日</th>
+                    <th>提交时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="wsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <section id="sec-match" class="hidden">
           <div class="page-head">
             <div>
@@ -694,6 +788,7 @@
         navBank: "银行与 W-9",
         navMatch: "档案匹配",
         navAudit: "审计日志",
+        navSchedule: "每周排班",
         kpiTotal: "总人数",
         kpiActive: "在职 Active",
         kpiPending: "待审核",
@@ -721,6 +816,7 @@
         navBank: "Bank & W-9",
         navMatch: "Profile Match",
         navAudit: "Audit Logs",
+        navSchedule: "Weekly Schedule",
         kpiTotal: "Total",
         kpiActive: "Active",
         kpiPending: "Pending Review",
@@ -861,6 +957,7 @@
       $("sec-drivers").classList.toggle("hidden", !(nav === "drivers" || nav === "onboarding" || nav === "bank"));
       $("sec-match").classList.toggle("hidden", nav !== "match");
       $("sec-audit").classList.toggle("hidden", nav !== "audit");
+      $("sec-schedule").classList.toggle("hidden", nav !== "schedule");
 
       if (nav === "drivers") {
         $("driversTitle").textContent = state.lang === "zh" ? "全部司机" : "All Drivers";
@@ -879,6 +976,8 @@
         renderDriversTable();
       } else if (nav === "match") {
         loadMatchQueue();
+      } else if (nav === "schedule") {
+        loadWeeklySchedule(wsState.week).catch(err => showToast("读取排班失败：" + err.message));
       } else if (nav === "audit") {
         loadAuditLogs();
       }
@@ -1669,6 +1768,173 @@
     $("lightbox").addEventListener("click", (e) => {
       if (e.target === $("lightbox")) $("lightbox").classList.add("hidden");
     });
+
+    // ===== v245-d1：每周排班 =====
+    const WS_DAY_KEYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const WS_DAY_ZH = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    const wsState = { data: null, week: "", filter: "all", search: "", loading: false };
+
+    function wsLevelBadge(lv, submitted) {
+      if (!submitted) return '<span class="ws-badge ws-none">未提交</span>';
+      if (lv === "off") return '<span class="ws-badge ws-off">休息</span>';
+      if (lv === "100+") return '<span class="ws-badge ws-100">100+</span>';
+      if (lv === "150+") return '<span class="ws-badge ws-150">150+</span>';
+      if (lv === "200+") return '<span class="ws-badge ws-200">200+</span>';
+      return '<span class="ws-badge ws-other">' + esc(lv || "-") + '</span>';
+    }
+    function wsLevelText(lv, submitted) {
+      if (!submitted) return "未提交";
+      return lv === "off" ? "休息" : (lv || "");
+    }
+    function wsWeekLabel(w) {
+      const range = w.week_start.slice(5).replace("-", "/") + "-" + w.week_end.slice(5).replace("-", "/");
+      const tag = w.label === "this" ? "本周 · " : w.label === "next" ? "下周 · " : "";
+      return tag + range + (w.has_records ? "" : "（暂无提交）");
+    }
+    function wsStatusText(st) {
+      return ({ "Active": "在职 Active", "Inactive": "已停用", "Onboarding": "入职中", "Pending Review": "待审核", "Unknown": "未在司机库" })[st] || st;
+    }
+
+    async function loadWeeklySchedule(week) {
+      const q = week ? "?week=" + encodeURIComponent(week) : "";
+      wsState.loading = true;
+      try {
+        const data = await api("/api/admin/weekly-schedules" + q);
+        wsState.data = data;
+        wsState.week = data.week_start;
+        renderWeeklySchedule();
+        return data;
+      } finally {
+        wsState.loading = false;
+      }
+    }
+
+    function wsFilteredRows() {
+      const d = wsState.data;
+      if (!d) return [];
+      const q = wsState.search.trim().toLowerCase();
+      const qd = q.replace(/\D/g, "");
+      return (d.rows || []).filter(r => {
+        if (wsState.filter === "submitted" && !r.submitted) return false;
+        if (wsState.filter === "active_not" && !(r.status === "Active" && !r.submitted)) return false;
+        if (!q) return true;
+        const hay = [r.driver_id, r.name, r.phone].map(x => String(x || "").toLowerCase());
+        if (hay.some(h => h.includes(q))) return true;
+        return qd.length >= 3 && String(r.phone || "").replace(/\D/g, "").includes(qd);
+      });
+    }
+
+    function renderWeeklySchedule() {
+      const d = wsState.data;
+      if (!d) return;
+      const sel = $("wsWeekSelect");
+      sel.innerHTML = (d.weeks || []).map(w => '<option value="' + esc(w.week_start) + '"' + (w.week_start === d.week_start ? " selected" : "") + '>' + esc(wsWeekLabel(w)) + '</option>').join("");
+      if (!(d.weeks || []).some(w => w.week_start === d.week_start)) {
+        sel.insertAdjacentHTML("afterbegin", '<option value="' + esc(d.week_start) + '" selected>' + esc(d.week_start + " ~ " + d.week_end) + '</option>');
+      }
+      $("wsSub").textContent = "当前查看：" + d.week_start + " ~ " + d.week_end + " · 读取 Driver Center 提交到 D1 的司机每周排班（美东时间，周一起算）";
+      const s = d.summary || {};
+      $("wsKpiActiveSub").textContent = s.active_submitted ?? 0;
+      $("wsKpiActiveNot").textContent = s.active_not_submitted ?? 0;
+      $("wsKpiTotal").textContent = s.submitted ?? 0;
+      $("wsKpiInactive").textContent = (s.inactive_submitted ?? 0) + (s.other_submitted ?? 0);
+
+      const days = s.days || {};
+      const head = '<tr><th>档位</th>' + WS_DAY_KEYS.map((k, i) => '<th>' + WS_DAY_ZH[i] + '<span class="ws-date">' + esc(((d.week_dates || {})[k] || "").slice(5).replace("-", "/")) + '</span></th>').join("") + '</tr>';
+      const line = (label, key, cls) => '<tr><td>' + label + '</td>' + WS_DAY_KEYS.map(k => '<td class="' + (cls || "") + '">' + ((days[k] || {})[key] ?? 0) + '</td>').join("") + '</tr>';
+      let body = line("出勤人数", "working", "ws-working") + line('<span class="ws-badge ws-100">100+</span>', "100+") + line('<span class="ws-badge ws-150">150+</span>', "150+") + line('<span class="ws-badge ws-200">200+</span>', "200+") + line('<span class="ws-badge ws-off">休息</span>', "off");
+      if (WS_DAY_KEYS.some(k => ((days[k] || {}).other || 0) > 0)) body += line('<span class="ws-badge ws-other">其他</span>', "other");
+      $("wsDaysTable").innerHTML = '<thead>' + head + '</thead><tbody>' + body + '</tbody>';
+
+      document.querySelectorAll("#wsFilters button").forEach(b => b.classList.toggle("active", b.dataset.wsf === wsState.filter));
+      const rows = wsFilteredRows();
+      $("wsCountMeta").textContent = "显示 " + rows.length + " / " + (d.rows || []).length + " 位司机";
+      if (!rows.length) {
+        $("wsTbody").innerHTML = '<tr><td colspan="12" class="ws-empty">没有符合条件的司机</td></tr>';
+        return;
+      }
+      $("wsTbody").innerHTML = rows.map(r => {
+        const dayCells = WS_DAY_KEYS.map(k => '<td>' + wsLevelBadge(r.days ? r.days[k] : null, r.submitted) + '</td>').join("");
+        const submitCell = r.submitted
+          ? esc(fmtEst(r.submitted_at)) + '<div class="ws-sub">确认码 ' + esc(r.confirmation_code || "未留存") + (r.note ? " · 备注 " + esc(r.note) : "") + '</div>'
+          : '<span style="color:#94a3b8;">—</span>';
+        const unlock = r.submitted && r.schedule_id != null
+          ? '<button type="button" class="btn btn-outline btn-sm ws-unlock" data-sid="' + esc(r.schedule_id) + '" data-did="' + esc(r.driver_id) + '">解锁重填</button>'
+          : "";
+        const view = r.in_roster ? '<button type="button" class="btn btn-outline btn-sm ws-view" data-did="' + esc(r.driver_id) + '">查看档案</button>' : "";
+        return '<tr data-driver-id="' + esc(r.driver_id) + '"><td>' + esc(r.driver_id) + '</td><td>' + esc(r.name || "—") + '</td><td>' + (r.in_roster ? statusBadge(r.status) : '<span class="badge b-inactive">未在司机库</span>') + '</td>' + dayCells + '<td>' + submitCell + '</td><td><div class="ws-actions">' + view + unlock + '</div></td></tr>';
+      }).join("");
+    }
+
+    function wsCsvCell(v) {
+      const s = String(v ?? "");
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function exportWeeklyScheduleCsv() {
+      const d = wsState.data;
+      if (!d) return;
+      const rows = wsFilteredRows();
+      const header = ["Driver ID", "姓名", "手机号", "在职状态", "周起始", "周结束", "提交状态", ...WS_DAY_ZH, "出勤天数", "提交时间（美东）", "确认码", "备注"];
+      const lines = [header.map(wsCsvCell).join(",")];
+      for (const r of rows) {
+        lines.push([
+          r.driver_id, r.name, r.phone, wsStatusText(r.status), d.week_start, d.week_end,
+          r.submitted ? "已提交" : "未提交",
+          ...WS_DAY_KEYS.map(k => wsLevelText(r.days ? r.days[k] : null, r.submitted)),
+          r.submitted ? r.working_days : "",
+          r.submitted ? fmtEst(r.submitted_at) : "",
+          r.confirmation_code || "",
+          r.note || "",
+        ].map(wsCsvCell).join(","));
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "del-weekly-schedule-" + d.week_start + ".csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      showToast("已导出 " + rows.length + " 行排班 CSV");
+    }
+
+    async function unlockWeeklyScheduleRow(sid, did) {
+      const d = wsState.data;
+      const row = (d && d.rows || []).find(r => String(r.schedule_id) === String(sid));
+      const who = row ? (row.name ? row.name + "（" + did + "）" : did) : did;
+      const msg = "确认解锁 " + who + " 在 " + (d ? d.week_start + " ~ " + d.week_end : "") + " 的排班？\n\n解锁后该周排班记录会被清除，司机可在 Driver Center 重新提交。此操作会写入审计日志。";
+      if (!confirm(msg)) return;
+      try {
+        await api("/api/admin/weekly-schedules/" + encodeURIComponent(sid), { method: "DELETE" });
+        showToast("已解锁，司机可重新提交排班");
+        await loadWeeklySchedule(wsState.week);
+      } catch (err) {
+        showToast("解锁失败：" + err.message);
+      }
+    }
+
+    function initWeeklyScheduleUi() {
+      if (!$("wsWeekSelect")) return;
+      $("wsWeekSelect").addEventListener("change", () => loadWeeklySchedule($("wsWeekSelect").value).catch(err => showToast("读取失败：" + err.message)));
+      $("wsRefreshBtn").addEventListener("click", () => loadWeeklySchedule(wsState.week).then(d => showToast("排班已刷新（" + d._clientMs + "ms）")).catch(err => showToast("读取失败：" + err.message)));
+      $("wsExportBtn").addEventListener("click", exportWeeklyScheduleCsv);
+      $("wsSearch").addEventListener("input", () => { wsState.search = $("wsSearch").value; renderWeeklySchedule(); });
+      $("wsFilters").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-wsf]");
+        if (!b) return;
+        wsState.filter = b.dataset.wsf;
+        renderWeeklySchedule();
+      });
+      $("wsTbody").addEventListener("click", (e) => {
+        const v = e.target.closest(".ws-view");
+        if (v) { openDriverDrawer(v.dataset.did); return; }
+        const u = e.target.closest(".ws-unlock");
+        if (u) unlockWeeklyScheduleRow(u.dataset.sid, u.dataset.did);
+      });
+    }
+    // ===== /v245-d1 =====
+
+    initWeeklyScheduleUi();
 
     // Boot check
     (async () => {
